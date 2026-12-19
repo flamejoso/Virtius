@@ -48,7 +48,7 @@ class HealthConnectManager(private val context: Context) {
         val client = getClientOrNull() ?: return false
         return runCatching {
             val granted = client.permissionController.getGrantedPermissions()
-            granted.isNotEmpty()
+            granted.containsAll(requiredPermissions)
         }.getOrDefault(false)
     }
 

@@ -14,6 +14,8 @@ Aplicativo Android do **VIRTIUS** (interface Liquid Glass + **NOESIS** online vi
 - `.github/workflows/android-build.yml` — Pipeline de CI para compilar APKs de teste e produção.
 - `.env.example` — Apenas placeholders de configuração (nenhum secret real no repositório).
 
+`scripts/build_web.py` usa como fonte a simulação externa `/home/antigravity/upload/virtius-simulacao-2.html`; ela não é versionada neste repositório. Se essa fonte não estiver disponível, altere `web/index.html` e `android/app/src/main/assets/www/index.html` em conjunto e confira que permaneçam idênticos. O script calcula a raiz do repositório a partir do próprio arquivo.
+
 ## Build local
 
 ```bash
