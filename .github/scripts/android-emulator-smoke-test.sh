@@ -18,6 +18,25 @@ fail() {
   exit 1
 }
 
+# O uiautomator às vezes imprime "ERROR: null root node returned by
+# UiTestAutomationBridge" e sai com código 0 sem criar o arquivo (janela
+# ainda não pronta para acessibilidade). Por isso a hierarquia de UI é
+# coletada com retentativas e tratada como evidência opcional: quem decide
+# o sucesso do smoke test é processo vivo, activity e ausência de crash,
+# com screenshot/logcat sempre salvos.
+dump_ui_hierarchy() {
+  local attempt
+  for attempt in 1 2 3 4 5; do
+    adb shell rm -f /sdcard/window_dump.xml >/dev/null 2>&1 || true
+    adb shell uiautomator dump /sdcard/window_dump.xml >/dev/null 2>&1 || true
+    if adb pull /sdcard/window_dump.xml "$ARTIFACTS_DIR/ui-hierarchy.xml" >/dev/null 2>&1 && [ -s "$ARTIFACTS_DIR/ui-hierarchy.xml" ]; then
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+
 # Coleta evidências mesmo quando alguma verificação falha, para o artefato
 # do Actions sempre trazer screenshot/logcat do momento do problema.
 collect_artifacts() {
@@ -26,8 +45,9 @@ collect_artifacts() {
   adb logcat -d -b crash > "$ARTIFACTS_DIR/logcat-crash.txt" 2>/dev/null || true
   adb shell dumpsys activity activities > "$ARTIFACTS_DIR/activity-dump.txt" 2>/dev/null || true
   adb shell dumpsys window windows 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp" > "$ARTIFACTS_DIR/window-focus.txt" || true
-  adb shell uiautomator dump /sdcard/window_dump.xml >/dev/null 2>&1 || true
-  adb pull /sdcard/window_dump.xml "$ARTIFACTS_DIR/ui-hierarchy.xml" >/dev/null 2>&1 || true
+  if [ ! -s "$ARTIFACTS_DIR/ui-hierarchy.xml" ]; then
+    dump_ui_hierarchy || true
+  fi
 }
 trap collect_artifacts EXIT
 
@@ -90,13 +110,14 @@ log "App em execução (pid $APP_PID)"
 adb exec-out screencap -p > "$ARTIFACTS_DIR/screenshot.png"
 [ -s "$ARTIFACTS_DIR/screenshot.png" ] || fail "Screenshot inicial ficou vazio"
 
-adb shell uiautomator dump /sdcard/window_dump.xml >/dev/null
-adb pull /sdcard/window_dump.xml "$ARTIFACTS_DIR/ui-hierarchy.xml" >/dev/null
-[ -s "$ARTIFACTS_DIR/ui-hierarchy.xml" ] || fail "Hierarquia de UI ficou vazia"
-if grep -q "package=\"$PACKAGE_NAME\"" "$ARTIFACTS_DIR/ui-hierarchy.xml"; then
-  log "Tela do app detectada na hierarquia de UI"
+if dump_ui_hierarchy; then
+  if grep -q "package=\"$PACKAGE_NAME\"" "$ARTIFACTS_DIR/ui-hierarchy.xml"; then
+    log "Tela do app detectada na hierarquia de UI"
+  else
+    echo "::warning::Hierarquia de UI não mostra $PACKAGE_NAME (pode ser tela do sistema/permissão); confira screenshot.png e ui-hierarchy.xml"
+  fi
 else
-  echo "::warning::Hierarquia de UI não mostra $PACKAGE_NAME (pode ser tela do sistema/permissão); confira screenshot.png e ui-hierarchy.xml"
+  echo "::warning::Hierarquia de UI indisponível neste emulador (uiautomator sem root node); seguindo com screenshot, activity e logcat"
 fi
 
 adb shell dumpsys activity activities | grep -E "topResumedActivity|ResumedActivity" > "$ARTIFACTS_DIR/foreground-activity.txt" || true
