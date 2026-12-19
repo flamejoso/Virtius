@@ -1,0 +1,103 @@
+# Smoke test gratuito do APK debug do VIRTIUS em emulador Android.
+# Roda em runner hospedado pelo GitHub (ubuntu-latest), sem secrets:
+# builda o APK debug, instala no emulador com aceleração KVM, abre o app,
+# faz verificações básicas e publica screenshot/logcat como artefatos.
+name: Android Emulator Smoke Test
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "android/**"
+      - ".github/scripts/android-emulator-smoke-test.sh"
+      - ".github/workflows/android-emulator.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "android/**"
+      - ".github/scripts/android-emulator-smoke-test.sh"
+      - ".github/workflows/android-emulator.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-emulator-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PACKAGE_NAME: com.virtius.app
+  APK_PATH: android/app/build/outputs/apk/debug/app-debug.apk
+  ARTIFACTS_DIR: artifacts/emulator
+
+jobs:
+  emulator-smoke-test:
+    name: Emulador Android (API 35) + APK debug
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Testes unitários e build do APK debug
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest :app:assembleDebug --stacktrace
+
+      - name: Conferir APK debug gerado
+        run: |
+          test -f "$APK_PATH"
+          ls -lh "$APK_PATH"
+
+      # Sem esta regra o usuário do runner não acessa /dev/kvm e o emulador
+      # cai para emulação por software (muito lenta / timeout de boot).
+      - name: Habilitar KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - name: Instalar APK, abrir o app e rodar smoke test no emulador
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: Nexus 6
+          heap-size: 1024M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: true
+          script: bash .github/scripts/android-emulator-smoke-test.sh
+
+      - name: Resumo dos artefatos
+        if: always()
+        run: |
+          {
+            echo "## Emulador Android — smoke test"
+            echo ""
+            echo "Artefatos gerados (screenshot, logcat, hierarquia de UI):"
+            echo '```'
+            find "$ARTIFACTS_DIR" -type f -printf '%p (%s bytes)\n' 2>/dev/null | sort || echo "(nenhum artefato gerado)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publicar screenshot, logcat e APK debug
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-emulator-smoke-${{ github.run_number }}
+          path: |
+            artifacts/emulator/
+            android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: warn
+          retention-days: 14
