@@ -1,0 +1,395 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — VIRTIUS Fitness App
+// ===============================================================
+//
+// All user data is strictly isolated per authenticated Firebase Auth UID.
+// No collection is publicly readable or listable.
+//
+// Collection: users
+// Document ID: {userId} (must equal request.auth.uid)
+// Access: get, create, update (owner only); list: false; delete: false
+// Fields:
+//   - name: string (required, <= 80 chars)
+//   - email: string | null (optional, <= 160 chars, valid email if non-empty)
+//   - provider: string (required, enum: 'email' | 'google')
+//   - age: number | null (optional, 0..130)
+//   - objective: string | null (optional, <= 60 chars)
+//   - modalities: list<string> | null (optional, <= 5 items, each <= 40 chars)
+//   - level: string | null (optional, <= 30 chars)
+//   - levelLabel: string | null (optional, <= 40 chars)
+//   - weeklyGoal: int | null (optional, 1..7)
+//   - division: int | null (optional, 2..5)
+//   - routineTimes: map | null (optional, <= 5 keys)
+//   - weightKg: number | null (optional, > 0 && <= 500)
+//   - heightCm: number | null (optional, > 0 && <= 300)
+//   - goalWeightKg: number | null (optional, > 0 && <= 500)
+//   - limits: list<string> | null (optional, <= 10 items, each <= 80 chars)
+//   - limitText: string | null (optional, <= 100 chars)
+//   - avatarUrl: string | null (optional, <= 1024 chars, http(s) URL if non-empty)
+//   - onboardingCompleted: bool (required)
+//   - uiPrefs: map | null (optional, <= 25 keys)
+//   - updatedAt: timestamp (required)
+//   - createdAt: timestamp | null (optional, immutable once set)
+//   - password: FORBIDDEN (explicitly denied; passwords are managed only by Firebase Auth)
+//
+// Subcollection: users/{userId}/plans
+// Document ID: state (strictly enforced)
+// Access: get, create, update (owner only); list: false; delete: false
+// Fields:
+//   - payload: string (required, <= 200000 chars)
+//   - slotsCount: int (required, 1..10)
+//   - updatedAt: timestamp (required)
+//
+// Subcollection: users/{userId}/history
+// Document ID: state (strictly enforced)
+// Access: get, create, update (owner only); list: false; delete: false
+// Fields:
+//   - logsJson: string (required, <= 200000 chars)
+//   - feelingsJson: string (required, <= 100000 chars)
+//   - updatedAt: timestamp (required)
+//
+// Subcollection: users/{userId}/health
+// Document ID: state (strictly enforced)
+// Access: get, create, update (owner only); list: false; delete: false
+// Fields:
+//   - payload: string (required, <= 100000 chars)
+//   - updatedAt: timestamp (required)
+//
+// Subcollection: users/{userId}/aiQuota
+// Document ID: daily (strictly enforced)
+// Access: get, create, update (owner only); list: false; delete: false
+// Purpose: Server-enforced 24-hour rate limit for AI (NOESIS) usage.
+// Fields:
+//   - lastUsedAt: timestamp (required, must equal request.time; updates require >= 24h elapsed)
+//   - count: int (required, 1 on create; strictly old + 1 on update)
+//   - lastModel: string (required, <= 64 chars)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request comes from an authenticated user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the {userId} namespace
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verify optional uid field matches caller on create (UID protection helper)
+    function uidUnchanged() {
+      return !('uid' in request.resource.data)
+        || request.resource.data.uid == request.auth.uid;
+    }
+
+    // Verify optional uid field cannot be modified on update (UID protection helper)
+    function uidNotModified() {
+      return !('uid' in request.resource.data)
+        || request.resource.data.uid == resource.data.uid;
+    }
+
+    // Validate document contains only the allowed fields
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // Validate document contains all required fields
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Validate HTTP(S) URL format
+    function isValidUrl(url) {
+      return url is string
+        && (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    // Validate standard email format
+    function isValidEmail(email) {
+      return email is string
+        && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Validate optional nullable string with max length
+    function isValidOptionalNullableString(data, field, maxLen) {
+      return !(field in data)
+        || data[field] == null
+        || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // Validate optional nullable number within inclusive range [minVal, maxVal]
+    function isValidOptionalNullableNumber(data, field, minVal, maxVal) {
+      return !(field in data)
+        || data[field] == null
+        || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    // Validate optional nullable positive number <= maxVal
+    function isValidOptionalNullablePositiveNumber(data, field, maxVal) {
+      return !(field in data)
+        || data[field] == null
+        || (data[field] is number && data[field] > 0 && data[field] <= maxVal);
+    }
+
+    // Validate optional nullable int within inclusive range [minVal, maxVal]
+    function isValidOptionalNullableInt(data, field, minVal, maxVal) {
+      return !(field in data)
+        || data[field] == null
+        || (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    // Deep array inspection for lists up to 5 strings
+    function isValidStringList5(arr, maxItemLen) {
+      return arr is list
+        && arr.size() <= 5
+        && (arr.size() < 1 || (arr[0] is string && arr[0].size() <= maxItemLen))
+        && (arr.size() < 2 || (arr[1] is string && arr[1].size() <= maxItemLen))
+        && (arr.size() < 3 || (arr[2] is string && arr[2].size() <= maxItemLen))
+        && (arr.size() < 4 || (arr[3] is string && arr[3].size() <= maxItemLen))
+        && (arr.size() < 5 || (arr[4] is string && arr[4].size() <= maxItemLen));
+    }
+
+    // Deep array inspection for lists up to 10 strings
+    function isValidStringList10(arr, maxItemLen) {
+      return arr is list
+        && arr.size() <= 10
+        && (arr.size() < 1 || (arr[0] is string && arr[0].size() <= maxItemLen))
+        && (arr.size() < 2 || (arr[1] is string && arr[1].size() <= maxItemLen))
+        && (arr.size() < 3 || (arr[2] is string && arr[2].size() <= maxItemLen))
+        && (arr.size() < 4 || (arr[3] is string && arr[3].size() <= maxItemLen))
+        && (arr.size() < 5 || (arr[4] is string && arr[4].size() <= maxItemLen))
+        && (arr.size() < 6 || (arr[5] is string && arr[5].size() <= maxItemLen))
+        && (arr.size() < 7 || (arr[6] is string && arr[6].size() <= maxItemLen))
+        && (arr.size() < 8 || (arr[7] is string && arr[7].size() <= maxItemLen))
+        && (arr.size() < 9 || (arr[8] is string && arr[8].size() <= maxItemLen))
+        && (arr.size() < 10 || (arr[9] is string && arr[9].size() <= maxItemLen));
+    }
+
+    // Ensure createdAt cannot be altered once set on the document
+    function isCreatedAtImmutable() {
+      return !('createdAt' in resource.data)
+        || resource.data.createdAt == null
+        || ('createdAt' in request.resource.data
+            && request.resource.data.createdAt == resource.data.createdAt);
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in BOTH create and update)
+    // ===============================================================
+
+    // Validate /users/{userId} profile & onboarding document
+    function isValidUserProfile(data) {
+      let allowedKeys = [
+        'name',
+        'email',
+        'provider',
+        'age',
+        'objective',
+        'modalities',
+        'level',
+        'levelLabel',
+        'weeklyGoal',
+        'division',
+        'routineTimes',
+        'weightKg',
+        'heightCm',
+        'goalWeightKg',
+        'limits',
+        'limitText',
+        'avatarUrl',
+        'onboardingCompleted',
+        'uiPrefs',
+        'updatedAt',
+        'createdAt'
+      ];
+      let requiredKeys = ['name', 'provider', 'onboardingCompleted', 'updatedAt'];
+
+      return !('password' in data)
+        && hasOnlyAllowedFields(data, allowedKeys)
+        && hasRequiredFields(data, requiredKeys)
+        // Required fields
+        && data.name is string && data.name.size() <= 80
+        && data.provider is string && data.provider in ['email', 'google']
+        && data.onboardingCompleted is bool
+        && data.updatedAt is timestamp
+        // Optional scalar & identity fields
+        && (!('email' in data)
+            || data.email == null
+            || (data.email is string
+                && data.email.size() <= 160
+                && (data.email.size() == 0 || isValidEmail(data.email))))
+        && isValidOptionalNullableNumber(data, 'age', 0, 130)
+        && isValidOptionalNullableString(data, 'objective', 60)
+        && isValidOptionalNullableString(data, 'level', 30)
+        && isValidOptionalNullableString(data, 'levelLabel', 40)
+        && isValidOptionalNullableInt(data, 'weeklyGoal', 1, 7)
+        && isValidOptionalNullableInt(data, 'division', 2, 5)
+        && isValidOptionalNullablePositiveNumber(data, 'weightKg', 500)
+        && isValidOptionalNullablePositiveNumber(data, 'heightCm', 300)
+        && isValidOptionalNullablePositiveNumber(data, 'goalWeightKg', 500)
+        && isValidOptionalNullableString(data, 'limitText', 100)
+        && (!('avatarUrl' in data)
+            || data.avatarUrl == null
+            || (data.avatarUrl is string
+                && data.avatarUrl.size() <= 1024
+                && (data.avatarUrl.size() == 0 || isValidUrl(data.avatarUrl))))
+        && (!('createdAt' in data)
+            || data.createdAt == null
+            || data.createdAt is timestamp)
+        // Optional lists with deep element validation
+        && (!('modalities' in data)
+            || data.modalities == null
+            || isValidStringList5(data.modalities, 40))
+        && (!('limits' in data)
+            || data.limits == null
+            || isValidStringList10(data.limits, 80))
+        // Optional maps with key count bounds
+        && (!('routineTimes' in data)
+            || data.routineTimes == null
+            || (data.routineTimes is map && data.routineTimes.size() <= 5))
+        && (!('uiPrefs' in data)
+            || data.uiPrefs == null
+            || (data.uiPrefs is map && data.uiPrefs.size() <= 25));
+    }
+
+    // Validate /users/{userId}/plans/state
+    function isValidPlansState(data) {
+      let keys = ['payload', 'slotsCount', 'updatedAt'];
+      return hasOnlyAllowedFields(data, keys)
+        && hasRequiredFields(data, keys)
+        && data.payload is string && data.payload.size() <= 200000
+        && data.slotsCount is int && data.slotsCount >= 1 && data.slotsCount <= 10
+        && data.updatedAt is timestamp;
+    }
+
+    // Validate /users/{userId}/history/state
+    function isValidHistoryState(data) {
+      let keys = ['logsJson', 'feelingsJson', 'updatedAt'];
+      return hasOnlyAllowedFields(data, keys)
+        && hasRequiredFields(data, keys)
+        && data.logsJson is string && data.logsJson.size() <= 200000
+        && data.feelingsJson is string && data.feelingsJson.size() <= 100000
+        && data.updatedAt is timestamp;
+    }
+
+    // Validate /users/{userId}/health/state
+    function isValidHealthState(data) {
+      let keys = ['payload', 'updatedAt'];
+      return hasOnlyAllowedFields(data, keys)
+        && hasRequiredFields(data, keys)
+        && data.payload is string && data.payload.size() <= 100000
+        && data.updatedAt is timestamp;
+    }
+
+    // Shared validator for /users/{userId}/aiQuota/daily
+    function isValidAiQuotaBase(data) {
+      let keys = ['lastUsedAt', 'count', 'lastModel'];
+      return hasOnlyAllowedFields(data, keys)
+        && hasRequiredFields(data, keys)
+        && data.lastUsedAt is timestamp
+        && data.lastUsedAt == request.time
+        && data.count is int
+        && data.lastModel is string && data.lastModel.size() <= 64;
+    }
+
+    // Validate initial creation of /users/{userId}/aiQuota/daily
+    function isValidAiQuotaCreate(data) {
+      return isValidAiQuotaBase(data)
+        && data.count == 1;
+    }
+
+    // Validate 24-hour rate-limited update of /users/{userId}/aiQuota/daily
+    function isValidAiQuotaUpdate(newData, oldData) {
+      return isValidAiQuotaBase(newData)
+        && oldData.lastUsedAt is timestamp
+        && oldData.count is int
+        && request.time >= oldData.lastUsedAt + duration.value(24, 'h')
+        && newData.count == oldData.count + 1;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // User profile & onboarding document
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && uidUnchanged()
+        && isValidUserProfile(request.resource.data);
+      allow update: if isOwner(userId)
+        && uidNotModified()
+        && isCreatedAtImmutable()
+        && isValidUserProfile(request.resource.data);
+      allow delete: if false;
+
+      // Workout plans & slots state (single fixed document: 'state')
+      match /plans/{docId} {
+        allow get: if isOwner(userId) && docId == 'state';
+        allow list: if false;
+        allow create: if isOwner(userId)
+          && docId == 'state'
+          && isValidPlansState(request.resource.data);
+        allow update: if isOwner(userId)
+          && docId == 'state'
+          && isValidPlansState(request.resource.data);
+        allow delete: if false;
+      }
+
+      // Workout logs & feelings history (single fixed document: 'state')
+      match /history/{docId} {
+        allow get: if isOwner(userId) && docId == 'state';
+        allow list: if false;
+        allow create: if isOwner(userId)
+          && docId == 'state'
+          && isValidHistoryState(request.resource.data);
+        allow update: if isOwner(userId)
+          && docId == 'state'
+          && isValidHistoryState(request.resource.data);
+        allow delete: if false;
+      }
+
+      // Health metrics & body composition state (single fixed document: 'state')
+      match /health/{docId} {
+        allow get: if isOwner(userId) && docId == 'state';
+        allow list: if false;
+        allow create: if isOwner(userId)
+          && docId == 'state'
+          && isValidHealthState(request.resource.data);
+        allow update: if isOwner(userId)
+          && docId == 'state'
+          && isValidHealthState(request.resource.data);
+        allow delete: if false;
+      }
+
+      // CRITICAL: Server-enforced 24-hour AI (NOESIS) rate limit
+      // Deletion is strictly forbidden so users cannot reset the 24h lock.
+      match /aiQuota/{quotaId} {
+        allow get: if isOwner(userId) && quotaId == 'daily';
+        allow list: if false;
+        allow create: if isOwner(userId)
+          && quotaId == 'daily'
+          && isValidAiQuotaCreate(request.resource.data);
+        allow update: if isOwner(userId)
+          && quotaId == 'daily'
+          && isValidAiQuotaUpdate(request.resource.data, resource.data);
+        allow delete: if false;
+      }
+    }
+
+    // Default deny-all fallback for any unmatched collection or path
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

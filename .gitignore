@@ -1,0 +1,26 @@
+# Secrets & local configs (NUNCA versionar)
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+*.p12
+*.pem
+google-services.json
+GoogleService-Info.plist
+local.properties
+service-account*.json
+
+# Build & dependencies
+node_modules/
+functions/lib/
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/.idea/
+*.iml
+*.apk
+*.aab
+.DS_Store
+firebase-debug*.log
