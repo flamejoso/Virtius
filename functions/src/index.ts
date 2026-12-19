@@ -13,9 +13,7 @@ const GEMINI_API_KEY = defineSecret("GEMINI_API_KEY");
 const NOESIS_MODEL = defineString("NOESIS_MODEL", {
   default: "gemini-4-hydrogen",
 });
-const NOESIS_COOLDOWN_HOURS = defineString("NOESIS_COOLDOWN_HOURS", {
-  default: "24",
-});
+const NOESIS_COOLDOWN_HOURS = 24;
 
 const SYSTEM_PROMPT = `Você é NOESIS, a treinadora de IA do app VIRTIUS.
 Responda SEMPRE em português do Brasil, de forma direta, acolhedora e segura.
@@ -42,7 +40,109 @@ Retorne EXCLUSIVAMENTE um JSON válido com esta estrutura:
       }
     ]
   }
-}`;
+}
+Quando o usuário pedir para montar, criar ou gerar um treino/plano/slot, preencha "plan" com 2 a 5 dias e 4 a 6 exercícios por dia. Para calistenia iniciante em casa, use exercícios acessíveis sem equipamentos.`;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function invalidNoesisResponse(): never {
+  throw new HttpsError(
+    "unavailable",
+    "A NOESIS retornou uma resposta fora do formato esperado. Tente novamente."
+  );
+}
+
+function validateNoesisResponse(value: unknown): {
+  title: string;
+  subtitle: string;
+  reply: string;
+  action: "create_plan" | "adjust_load" | "advice";
+  plan: Record<string, unknown> | null;
+} {
+  if (!isRecord(value)) return invalidNoesisResponse();
+
+  const { title, subtitle, reply, action, plan: rawPlan } = value;
+  if (
+    typeof title !== "string" || !title.trim()
+    || typeof subtitle !== "string" || !subtitle.trim()
+    || typeof reply !== "string" || !reply.trim()
+    || (action !== "create_plan" && action !== "adjust_load" && action !== "advice")
+    || (action === "create_plan" && (rawPlan === null || rawPlan === undefined))
+  ) {
+    return invalidNoesisResponse();
+  }
+
+  let plan: Record<string, unknown> | null = null;
+  if (rawPlan !== null && rawPlan !== undefined) {
+    if (!isRecord(rawPlan)) return invalidNoesisResponse();
+    const { title: planTitle, kind, badge, context, levelLabel, rest, adaptNote, days } = rawPlan;
+    if (
+      typeof planTitle !== "string" || !planTitle.trim() || planTitle.length > 20
+      || (kind !== "extra" && kind !== "calistenia")
+      || typeof badge !== "string" || !badge.trim() || badge.length > 40
+      || typeof context !== "string" || !context.trim() || context.length > 100
+      || (levelLabel !== "Iniciante" && levelLabel !== "Intermediário" && levelLabel !== "Veterano")
+      || typeof rest !== "number" || !Number.isFinite(rest) || rest < 20 || rest > 240
+      || (adaptNote !== undefined && typeof adaptNote !== "string")
+      || !Array.isArray(days) || days.length < 2 || days.length > 5
+    ) {
+      return invalidNoesisResponse();
+    }
+
+    const validatedDays: Array<{ sub: string; ex: Array<Record<string, unknown>> }> = [];
+    for (const day of days) {
+      if (!isRecord(day) || typeof day.sub !== "string" || !day.sub.trim() || day.sub.length > 60) {
+        return invalidNoesisResponse();
+      }
+      if (!Array.isArray(day.ex) || day.ex.length < 4 || day.ex.length > 6) {
+        return invalidNoesisResponse();
+      }
+      const exercises: Array<Record<string, unknown>> = [];
+      for (const exercise of day.ex) {
+        if (
+          !isRecord(exercise)
+          || typeof exercise.name !== "string" || !exercise.name.trim() || exercise.name.length > 60
+          || typeof exercise.sets !== "number" || !Number.isInteger(exercise.sets)
+          || exercise.sets < 1 || exercise.sets > 8
+          || typeof exercise.repMin !== "number" || !Number.isInteger(exercise.repMin)
+          || exercise.repMin < 1 || exercise.repMin > 120
+          || typeof exercise.repMax !== "number" || !Number.isInteger(exercise.repMax)
+          || exercise.repMax < exercise.repMin || exercise.repMax > 180
+        ) {
+          return invalidNoesisResponse();
+        }
+        exercises.push({
+          name: exercise.name,
+          sets: exercise.sets,
+          repMin: exercise.repMin,
+          repMax: exercise.repMax,
+        });
+      }
+      validatedDays.push({ sub: day.sub, ex: exercises });
+    }
+
+    plan = {
+      title: planTitle,
+      kind,
+      badge,
+      context,
+      levelLabel,
+      rest,
+      adaptNote: typeof adaptNote === "string" ? adaptNote.slice(0, 220) : "",
+      days: validatedDays,
+    };
+  }
+
+  return {
+    title: title.slice(0, 50),
+    subtitle: subtitle.slice(0, 80),
+    reply: reply.slice(0, 800),
+    action,
+    plan,
+  };
+}
 
 export const noesisChat = onCall(
   {
@@ -74,7 +174,7 @@ export const noesisChat = onCall(
         }
       : {};
 
-    const cooldownHours = Math.max(1, Number(NOESIS_COOLDOWN_HOURS.value()) || 24);
+    const cooldownHours = NOESIS_COOLDOWN_HOURS;
     const cooldownMs = cooldownHours * 60 * 60 * 1000;
     const modelName = NOESIS_MODEL.value() || "gemini-4-hydrogen";
 
@@ -128,14 +228,10 @@ export const noesisChat = onCall(
       }
 
       const clean = text.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/\s*```$/i, "").trim();
-      const parsed = JSON.parse(clean);
+      const parsed = validateNoesisResponse(JSON.parse(clean) as unknown);
       return {
         ok: true,
-        title: String(parsed.title || "NOESIS").slice(0, 50),
-        subtitle: String(parsed.subtitle || "Resposta online").slice(0, 80),
-        reply: String(parsed.reply || "").slice(0, 800),
-        action: String(parsed.action || "advice"),
-        plan: parsed.plan ?? null,
+        ...parsed,
         model: modelName,
         quotaMessage: `✓ Avaliação de hoje registrada (limite: 1 avaliação a cada ${cooldownHours}h).`,
       };

@@ -8,7 +8,7 @@ import shutil
 import sys
 
 SRC = Path("/home/antigravity/upload/virtius-simulacao-2.html")
-ROOT = Path("/home/antigravity/Virtius")
+ROOT = Path(__file__).resolve().parents[1]
 WEB_DIR = ROOT / "web"
 ANDROID_WWW = ROOT / "android/app/src/main/assets/www"
 
@@ -20,6 +20,19 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
     return text.replace(old, new, 1)
 
 
+def replace_rule_declaration(
+    text: str, selector: str, old: str, new: str, label: str
+) -> str:
+    if text.count(selector) != 1:
+        raise RuntimeError(f"[{label}] Expected exactly 1 selector, found {text.count(selector)}")
+    start = text.index(selector)
+    end = text.index("}", start)
+    rule = text[start:end]
+    if rule.count(old) != 1:
+        raise RuntimeError(f"[{label}] Expected exactly 1 declaration, found {rule.count(old)}")
+    return text[:start] + rule.replace(old, new, 1) + text[end:]
+
+
 def main() -> None:
     html = SRC.read_text(encoding="utf-8")
 
@@ -29,6 +42,41 @@ def main() -> None:
         "padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) max(16px, env(safe-area-inset-left, 0px));",
         "padding: max(16px, env(safe-area-inset-top, 0px), var(--native-sat, 0px)) max(16px, env(safe-area-inset-right, 0px), var(--native-sar, 0px)) max(16px, env(safe-area-inset-bottom, 0px), var(--native-sab, 0px), var(--bottom-padding, 0px)) max(16px, env(safe-area-inset-left, 0px), var(--native-sal, 0px));",
         "safe-area-insets",
+    )
+    html = replace_rule_declaration(
+        html,
+        ".spatial-modal-backdrop {",
+        "padding: max(16px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) max(18px, env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) max(12px, env(safe-area-inset-left, 0px));",
+        "padding: max(16px, env(safe-area-inset-top, 0px), var(--native-sat, 0px)) max(12px, env(safe-area-inset-right, 0px), var(--native-sar, 0px)) max(18px, env(safe-area-inset-bottom, 0px), var(--native-sab, 0px), var(--bottom-padding, 0px)) max(12px, env(safe-area-inset-left, 0px), var(--native-sal, 0px));",
+        "modal-safe-area",
+    )
+    html = replace_rule_declaration(
+        html,
+        ".spatial-window { position:",
+        "max-height: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));",
+        "max-height: calc(100dvh - 32px - max(env(safe-area-inset-top, 0px), var(--native-sat, 0px)) - max(env(safe-area-inset-bottom, 0px), var(--native-sab, 0px)));",
+        "modal-max-height-safe-area",
+    )
+    html = replace_rule_declaration(
+        html,
+        ".live-pill { position: absolute;",
+        "top: calc(64px + env(safe-area-inset-top, 0px));",
+        "top: calc(64px + max(env(safe-area-inset-top, 0px), var(--native-sat, 0px)));",
+        "live-pill-safe-area",
+    )
+    html = replace_rule_declaration(
+        html,
+        ".end-confirm-backdrop {",
+        "padding: max(24px, env(safe-area-inset-top, 0px)) 24px max(24px, env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));",
+        "padding: max(24px, env(safe-area-inset-top, 0px), var(--native-sat, 0px)) max(24px, env(safe-area-inset-right, 0px), var(--native-sar, 0px)) max(24px, env(safe-area-inset-bottom, 0px), var(--native-sab, 0px), var(--bottom-padding, 0px)) max(24px, env(safe-area-inset-left, 0px), var(--native-sal, 0px));",
+        "end-confirm-safe-area",
+    )
+    html = replace_rule_declaration(
+        html,
+        ".feel-prompt-backdrop {",
+        "padding: max(24px, env(safe-area-inset-top, 0px)) 24px max(24px, env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));",
+        "padding: max(24px, env(safe-area-inset-top, 0px), var(--native-sat, 0px)) max(24px, env(safe-area-inset-right, 0px), var(--native-sar, 0px)) max(24px, env(safe-area-inset-bottom, 0px), var(--native-sab, 0px), var(--bottom-padding, 0px)) max(24px, env(safe-area-inset-left, 0px), var(--native-sal, 0px));",
+        "feel-prompt-safe-area",
     )
 
     # 2. Login screen brand header: iconmark only (user explicit update: remove slogan + wordmark)
