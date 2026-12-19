@@ -13,9 +13,7 @@ const GEMINI_API_KEY = defineSecret("GEMINI_API_KEY");
 const NOESIS_MODEL = defineString("NOESIS_MODEL", {
   default: "gemini-4-hydrogen",
 });
-const NOESIS_COOLDOWN_HOURS = defineString("NOESIS_COOLDOWN_HOURS", {
-  default: "24",
-});
+const NOESIS_COOLDOWN_HOURS = 24;
 
 const SYSTEM_PROMPT = `Você é NOESIS, a treinadora de IA do app VIRTIUS.
 Responda SEMPRE em português do Brasil, de forma direta, acolhedora e segura.
@@ -176,7 +174,7 @@ export const noesisChat = onCall(
         }
       : {};
 
-    const cooldownHours = Math.max(1, Number(NOESIS_COOLDOWN_HOURS.value()) || 24);
+    const cooldownHours = NOESIS_COOLDOWN_HOURS;
     const cooldownMs = cooldownHours * 60 * 60 * 1000;
     const modelName = NOESIS_MODEL.value() || "gemini-4-hydrogen";
 
