@@ -6,10 +6,14 @@
 *.jks
 *.p12
 *.pem
+*.key
+*.secret
 google-services.json
 GoogleService-Info.plist
 local.properties
 service-account*.json
+.firebase/
+firebase-export-*
 
 # Build & dependencies
 node_modules/

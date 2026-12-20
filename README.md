@@ -21,7 +21,7 @@ Storage e Cloud Functions exigem upgrade para Blaze neste projeto; não há upgr
 
 ## Estrutura do projeto
 
-- `web/` — Interface fiel à simulação (`index.html` + `virtius-bridge.js`), gerada por `scripts/build_web.py`.
+- `web/` — Interface fiel à simulação (`index.html`, `virtius-bridge.js`, fontes locais offline em `assets/fonts/` e imagem de fundo `assets/img/bg-athlete.jpg`), gerada e espelhada em `android/app/src/main/assets/www/` por `scripts/build_web.py`.
 - `android/` — App Android nativo (`com.virtius.app`, Kotlin, WebViewAssetLoader, Credential Manager, Health Connect, Firebase BoM 35.3.0, App Check).
   - Build `debug` (`assembleDebug`): inclui o botão **"Pular login e testar"** (`ALLOW_TEST_SKIP_LOGIN = true`) e App Check Debug.
   - Build `release` (`assembleRelease`): remove completamente **"Pular login e testar"** (`ALLOW_TEST_SKIP_LOGIN = false`) e usa App Check Play Integrity.

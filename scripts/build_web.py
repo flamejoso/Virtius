@@ -3,7 +3,10 @@
 Builds web/index.html and android/app/src/main/assets/www/{index.html,virtius-bridge.js}
 from the single source of truth virtius-simulacao-2.html without redesigning the UI.
 """
+import base64
+import hashlib
 from pathlib import Path
+import re
 import shutil
 import sys
 
@@ -33,8 +36,74 @@ def replace_rule_declaration(
     return text[:start] + rule.replace(old, new, 1) + text[end:]
 
 
+def extract_bg_photo(html: str, web_dir: Path) -> str:
+    m = re.search(r'src="data:image/jpeg;base64,([A-Za-z0-9+/=]+)"', html)
+    if not m:
+        raise RuntimeError("[bg-photo] Expected embedded JPEG background data URI in source HTML")
+    img_bytes = base64.b64decode(m.group(1))
+    img_path = web_dir / "assets/img/bg-athlete.jpg"
+    img_path.parent.mkdir(parents=True, exist_ok=True)
+    img_path.write_bytes(img_bytes)
+    return html[: m.start()] + 'src="assets/img/bg-athlete.jpg"' + html[m.end() :]
+
+
+def sync_web_to_android(web_dir: Path, android_www: Path) -> list[Path]:
+    android_www.mkdir(parents=True, exist_ok=True)
+    web_files: list[Path] = sorted(p for p in web_dir.rglob("*") if p.is_file())
+    expected_rel = {p.relative_to(web_dir) for p in web_files}
+
+    # Remove stale files in Android assets/www not present in web/
+    for existing in sorted(p for p in android_www.rglob("*") if p.is_file()):
+        rel = existing.relative_to(android_www)
+        if rel not in expected_rel:
+            existing.unlink()
+
+    for src_file in web_files:
+        rel = src_file.relative_to(web_dir)
+        dst_file = android_www / rel
+        dst_file.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src_file, dst_file)
+        if hashlib.sha256(src_file.read_bytes()).digest() != hashlib.sha256(dst_file.read_bytes()).digest():
+            raise RuntimeError(f"[sync] SHA-256 mismatch after copying {rel}")
+    return web_files
+
+
+def audit_relative_references(root_dir: Path) -> None:
+    index_html = (root_dir / "index.html").read_text(encoding="utf-8")
+    refs = set(re.findall(r'(?:src|href)=["\']([^"\']+)["\']', index_html))
+    local_refs = sorted(
+        r for r in refs
+        if not r.startswith(("data:", "http://", "https://", "#", "javascript:", "mailto:"))
+    )
+    missing = [r for r in local_refs if not (root_dir / r).is_file()]
+    if missing:
+        raise RuntimeError(f"[audit:{root_dir}] Missing local references in index.html: {missing}")
+
+    # Also verify CSS url(...) references (e.g., fonts.css -> .woff2)
+    for css_file in root_dir.rglob("*.css"):
+        css_text = css_file.read_text(encoding="utf-8")
+        for u in re.findall(r"url\(([^)]+)\)", css_text):
+            cleaned = u.strip().strip("'\"")
+            if cleaned.startswith(("data:", "http://", "https://")):
+                continue
+            target = (css_file.parent / cleaned).resolve()
+            if not target.is_file():
+                raise RuntimeError(f"[audit:{css_file}] Missing CSS asset: {cleaned}")
+
+
 def main() -> None:
     html = SRC.read_text(encoding="utf-8")
+
+    # 0. Offline fonts & extracted background image (zero external dependency in Android WebView)
+    html = replace_once(
+        html,
+        """  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@1,800;1,900&family=DotGothic16&family=Instrument+Serif:ital@1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">""",
+        """  <link rel="stylesheet" href="assets/fonts/fonts.css">""",
+        "offline-fonts-link",
+    )
+    html = extract_bg_photo(html, WEB_DIR)
 
     # 1. Safe area insets for Android edge-to-edge WebView
     html = replace_once(
@@ -1056,9 +1125,17 @@ def main() -> None:
     WEB_DIR.mkdir(parents=True, exist_ok=True)
     ANDROID_WWW.mkdir(parents=True, exist_ok=True)
     (WEB_DIR / "index.html").write_text(html, encoding="utf-8")
-    shutil.copy2(WEB_DIR / "index.html", ANDROID_WWW / "index.html")
-    shutil.copy2(WEB_DIR / "virtius-bridge.js", ANDROID_WWW / "virtius-bridge.js")
-    print(f"OK: Generated {WEB_DIR / 'index.html'} ({len(html)} chars) and synced to {ANDROID_WWW}")
+    synced = sync_web_to_android(WEB_DIR, ANDROID_WWW)
+    audit_relative_references(WEB_DIR)
+    audit_relative_references(ANDROID_WWW)
+    total_kb = sum(p.stat().st_size for p in synced) / 1024.0
+    gifs = [p for p in synced if p.suffix.lower() == ".gif"]
+    fonts = [p for p in synced if p.suffix.lower() in (".woff2", ".woff", ".ttf")]
+    imgs = [p for p in synced if p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".svg")]
+    print(
+        f"OK: Synced {len(synced)} files ({total_kb:.1f} KB) to {ANDROID_WWW} "
+        f"[fonts={len(fonts)}, images={len(imgs)}, gifs={len(gifs)}]"
+    )
 
 
 if __name__ == "__main__":
