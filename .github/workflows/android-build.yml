@@ -106,16 +106,20 @@ jobs:
           SHORT_SHA="${GITHUB_SHA:0:7}"
           APK_BYTES=$(stat -c%s virtius-v2-test-debug.apk)
           APK_SHA=$(awk '{print $1}' virtius-v2-test-debug.apk.sha256)
+          cat <<EOF > release-notes.md
+          Build V2 (versionName \`2.0.0-test\`, versionCode \`3\`, commit \`$SHORT_SHA\`).
+
+          - Download direto: toque em **virtius-v2-test-debug.apk** abaixo ($APK_BYTES bytes).
+          - SHA-256: \`$APK_SHA\` (também em \`virtius-v2-test-debug.apk.sha256\`).
+          - Inclui fontes offline, imagem de fundo sincronizada, limpeza automática de cache do WebView em upgrades e identificador discreto \`v2.0.0-test • $SHORT_SHA\` somente no debug (removido em release).
+          EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" virtius-v2-test-debug.apk virtius-v2-test-debug.apk.sha256 --clobber
           else
             gh release create "$TAG" virtius-v2-test-debug.apk virtius-v2-test-debug.apk.sha256 \
               --prerelease \
               --title "VIRTIUS $TAG (APK de teste V2)" \
-              --notes "Build V2 (\`versionName 2.0.0-test\`, \`versionCode 3\`, commit \`$SHORT_SHA\`).
-- Download direto: toque em **virtius-v2-test-debug.apk** abaixo (${APK_BYTES} bytes).
-- SHA-256: \`$APK_SHA\` (também em \`virtius-v2-test-debug.apk.sha256\`).
-- Inclui fontes offline, imagem de fundo sincronizada, limpeza automática de cache do WebView em upgrades e identificador discreto \`v2.0.0-test • $SHORT_SHA\` somente no debug (removido em release)."
+              --notes-file release-notes.md
           fi
 
       - name: Upload Release APK artifact
