@@ -66,7 +66,7 @@
       isNativeAndroid: false,
       firebaseConfigured: false,
       googleSignInConfigured: false,
-      appVersion: '2.0.0-test',
+      appVersion: '2.0.1-test',
       gitCommit: 'local',
       buildType: 'web'
     };

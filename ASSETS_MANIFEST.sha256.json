@@ -1,90 +1,171 @@
 {
   "source": {
     "name": "virtius-simulacao-2.html",
-    "bytes": 852553,
-    "sha256": "f7157da2d32dcecb4e7107649dd5242e88e91f1aa27f55a1e8b1c06558e2274b"
+    "bytes": 2973139,
+    "sha256": "ba62e559834a022e9adaf4b7fc8d81b4baa783f18d3bfdf094604183c266b025"
+  },
+  "transformations": [
+    "Replaced 2 external Google Fonts stylesheets (8 families) with offline assets/fonts/fonts.css (17 deduplicated .woff2)",
+    "Extracted & deduplicated 8 inline base64 data:image URIs into 3 binary files in assets/img/",
+    "Extended env(safe-area-inset-*) rules with native Android --native-sa* CSS vars",
+    "Added discreet debug-only version marker #authDebugVersion alongside #authSkipTestBtn (both removed in release)",
+    "Guarded unbundled optional assets/exgif, assets/exthumb, assets/ex3d folders to prevent 404/CDN calls offline",
+    "Injected virtius-bridge.js and wired Firebase Auth, Google Credential Manager, Firestore, Storage, Health Connect, and online-only NOESIS (1/24h)"
+  ],
+  "extractedImages": [
+    {
+      "path": "assets/img/noos-wordmark.png",
+      "mime": "image/png",
+      "bytes": 27088,
+      "sha256": "1392e62031daaa4cdabfedb5560aec9695cbc16639df2992763a7abc9649faa3",
+      "occurrences": 3
+    },
+    {
+      "path": "assets/img/dock-noos-logo.png",
+      "mime": "image/png",
+      "bytes": 29008,
+      "sha256": "a7c631ac7a22ed2d9662408ef9c24581c37ecba61218a79ec93f8b224966dc6c",
+      "occurrences": 3
+    },
+    {
+      "path": "assets/img/muscle-fig.webp",
+      "mime": "image/webp",
+      "bytes": 350946,
+      "sha256": "91cf86f0458e7eae40c41b476e7e12bcc205263dcf239d37df3db6c696fdca9a",
+      "occurrences": 2
+    }
+  ],
+  "externalExerciseMediaBundled": {
+    "exgif": 0,
+    "exthumb": 0,
+    "ex3d": 0
   },
   "counts": {
-    "totalFiles": 14,
+    "totalFiles": 23,
     "html": 1,
     "js": 1,
     "css": 1,
-    "fonts": 10,
-    "images": 1,
+    "fonts": 17,
+    "images": 3,
     "gifs": 0
   },
-  "totalBytes": 1022388,
+  "totalBytes": 2641913,
   "parityWebAndroidVerified": true,
   "files": [
     {
-      "path": "assets/fonts/barlow-condensed-italic-800-latin-ext.woff2",
-      "bytes": 9928,
-      "sha256": "34f700a0f27311650ecebf553a4f133342d1e17160cb2f2fc2b95ac180938ef4"
+      "path": "assets/fonts/audiowide-normal-400-latin-2da113c9.woff2",
+      "bytes": 13744,
+      "sha256": "2da113c9964a66eeab098d816dd4c13af85d902a733a4df30493f454151b9180"
     },
     {
-      "path": "assets/fonts/barlow-condensed-italic-800-latin.woff2",
+      "path": "assets/fonts/audiowide-normal-400-latin-ext-2414317f.woff2",
+      "bytes": 6932,
+      "sha256": "2414317ffadb368493f7ae058a96efc207b9cdd7594f2904fe700344707635ec"
+    },
+    {
+      "path": "assets/fonts/barlow-condensed-italic-800-latin-73f94496.woff2",
       "bytes": 16284,
       "sha256": "73f94496e81036581ab82705e9691e68e11e8682a32e36df898824cac71106c2"
     },
     {
-      "path": "assets/fonts/barlow-condensed-italic-900-latin-ext.woff2",
-      "bytes": 9776,
-      "sha256": "09d8be8aac669fb8499dde50c43e7228e24b73bc65be733b8fdb074ee6c6e364"
+      "path": "assets/fonts/barlow-condensed-italic-800-latin-ext-34f700a0.woff2",
+      "bytes": 9928,
+      "sha256": "34f700a0f27311650ecebf553a4f133342d1e17160cb2f2fc2b95ac180938ef4"
     },
     {
-      "path": "assets/fonts/barlow-condensed-italic-900-latin.woff2",
+      "path": "assets/fonts/barlow-condensed-italic-900-latin-83282bcf.woff2",
       "bytes": 15548,
       "sha256": "83282bcfc9df534b070d8231f10e511ba0c60ae63af9b5e096e4de089454bc88"
     },
     {
-      "path": "assets/fonts/dotgothic16-normal-400-latin-ext.woff2",
-      "bytes": 1940,
-      "sha256": "1640fece67968044c08bcecbf66c8e04873ba7beac70ea2bb0842a7cb20ecb81"
+      "path": "assets/fonts/barlow-condensed-italic-900-latin-ext-09d8be8a.woff2",
+      "bytes": 9776,
+      "sha256": "09d8be8aac669fb8499dde50c43e7228e24b73bc65be733b8fdb074ee6c6e364"
     },
     {
-      "path": "assets/fonts/dotgothic16-normal-400-latin.woff2",
+      "path": "assets/fonts/caveat-normal-500-latin-7a0049db.woff2",
+      "bytes": 74572,
+      "sha256": "7a0049db01fdd8fc7af7ef36675862a72a5c76d0cb45ae63c9f5b6f1b769dac7"
+    },
+    {
+      "path": "assets/fonts/caveat-normal-500-latin-ext-93b3fdd6.woff2",
+      "bytes": 29528,
+      "sha256": "93b3fdd6ded70837e67eb686a5ed3a896b03d0cd5f7e4be62f07a4efeaebfcfd"
+    },
+    {
+      "path": "assets/fonts/dotgothic16-normal-400-latin-d29abf81.woff2",
       "bytes": 10508,
       "sha256": "d29abf817463fdba7e9e87fc954cfa2b60ea6534e8a79c46e858a0dc5aa6a6f6"
     },
     {
+      "path": "assets/fonts/dotgothic16-normal-400-latin-ext-1640fece.woff2",
+      "bytes": 1940,
+      "sha256": "1640fece67968044c08bcecbf66c8e04873ba7beac70ea2bb0842a7cb20ecb81"
+    },
+    {
       "path": "assets/fonts/fonts.css",
-      "bytes": 6235,
-      "sha256": "f78da9630576b019b017cb0ae03b915d10fb9c811cd76240616476a1f74da4c9"
+      "bytes": 11346,
+      "sha256": "7d84c8b408fa33601f8dc90593d64b25318feb51972e8ea5b5a92a4ab91839ae"
     },
     {
-      "path": "assets/fonts/instrument-serif-italic-400-latin-ext.woff2",
-      "bytes": 8444,
-      "sha256": "a04fc7ed18a8037149ce0bfda58076709d8e0840e136ed00abbdc196b7992443"
-    },
-    {
-      "path": "assets/fonts/instrument-serif-italic-400-latin.woff2",
+      "path": "assets/fonts/instrument-serif-italic-400-latin-6ee678c3.woff2",
       "bytes": 15684,
       "sha256": "6ee678c33f388dd7ba59700ebea635deb98821baafd817b09891f7927177f702"
     },
     {
-      "path": "assets/fonts/inter-variable-latin-ext.woff2",
-      "bytes": 84800,
-      "sha256": "67278d9f80ca49fbd23c1be15a0e541eb8fd4480ef4b48a4594ee48cf181039b"
+      "path": "assets/fonts/instrument-serif-italic-400-latin-ext-a04fc7ed.woff2",
+      "bytes": 8444,
+      "sha256": "a04fc7ed18a8037149ce0bfda58076709d8e0840e136ed00abbdc196b7992443"
     },
     {
-      "path": "assets/fonts/inter-variable-latin.woff2",
+      "path": "assets/fonts/inter-normal-400-latin-b7d69baf.woff2",
       "bytes": 48260,
       "sha256": "b7d69bafd0704aab5f420a560e89d7d1d9794670d298c0f9c643313cc15fbe38"
     },
     {
-      "path": "assets/img/bg-athlete.jpg",
-      "bytes": 272044,
-      "sha256": "70f7b4b5e3951b265283191c5cb776fd8fe9b237afca6aaa81208c6a02459601"
+      "path": "assets/fonts/inter-normal-400-latin-ext-67278d9f.woff2",
+      "bytes": 84800,
+      "sha256": "67278d9f80ca49fbd23c1be15a0e541eb8fd4480ef4b48a4594ee48cf181039b"
+    },
+    {
+      "path": "assets/fonts/orbitron-normal-700-latin-967b3909.woff2",
+      "bytes": 11768,
+      "sha256": "967b3909a7d6a5cc6365e9947775060fca15efdb62bc70099aef2e7d86e10205"
+    },
+    {
+      "path": "assets/fonts/syncopate-normal-700-latin-371cfc39.woff2",
+      "bytes": 10312,
+      "sha256": "371cfc398e762b5e5467764c6a524f2ef97e5f1f1c314f47849141ca7584b6d7"
+    },
+    {
+      "path": "assets/fonts/syncopate-normal-700-latin-ext-eb80a687.woff2",
+      "bytes": 6088,
+      "sha256": "eb80a687e840bee63a5d81cb4020ed5443f4d41b1f9e5c02f783b9db5695ae79"
+    },
+    {
+      "path": "assets/img/dock-noos-logo.png",
+      "bytes": 29008,
+      "sha256": "a7c631ac7a22ed2d9662408ef9c24581c37ecba61218a79ec93f8b224966dc6c"
+    },
+    {
+      "path": "assets/img/muscle-fig.webp",
+      "bytes": 350946,
+      "sha256": "91cf86f0458e7eae40c41b476e7e12bcc205263dcf239d37df3db6c696fdca9a"
+    },
+    {
+      "path": "assets/img/noos-wordmark.png",
+      "bytes": 27088,
+      "sha256": "1392e62031daaa4cdabfedb5560aec9695cbc16639df2992763a7abc9649faa3"
     },
     {
       "path": "index.html",
-      "bytes": 518113,
-      "sha256": "5a60903b62fc2e83cc9c8e5a90d9ad09dd36834f2b82e61b9569eab4adb11fe4"
+      "bytes": 1844585,
+      "sha256": "c136d4a7e7533c988c7d1ad219867abbe1a9e9d4de9e03c70f77001c1ad898a9"
     },
     {
       "path": "virtius-bridge.js",
       "bytes": 4824,
-      "sha256": "733acc4f8291f15f03f9220f29a8c0ac0bdfbf9be9c2f028687009a8bfa9deba"
+      "sha256": "0aee544557501708f2c6cfc96db1cc2f4f8afd288c7c58f19c02d624f5342641"
     }
   ]
 }

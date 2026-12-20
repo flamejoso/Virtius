@@ -98,27 +98,28 @@ jobs:
             virtius-v2-test-debug.apk
             virtius-v2-test-debug.apk.sha256
 
-      - name: Publish V2 Test APK on GitHub Releases (v2.0.0-test — preserves v1.0.1-test)
+      - name: Publish V2.0.1 Test APK on GitHub Releases (v2.0.1-test — preserves previous releases)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v2.0.0-test"
+          TAG="v2.0.1-test"
           SHORT_SHA="${GITHUB_SHA:0:7}"
           APK_BYTES=$(stat -c%s virtius-v2-test-debug.apk)
           APK_SHA=$(awk '{print $1}' virtius-v2-test-debug.apk.sha256)
           cat <<EOF > release-notes.md
-          Build V2 (versionName \`2.0.0-test\`, versionCode \`3\`, commit \`$SHORT_SHA\`).
+          Build V2 corrigida a partir do HTML atual da simulação (versionName \`2.0.1-test\`, versionCode \`4\`, commit \`$SHORT_SHA\`).
 
           - Download direto: toque em **virtius-v2-test-debug.apk** abaixo ($APK_BYTES bytes).
           - SHA-256: \`$APK_SHA\` (também em \`virtius-v2-test-debug.apk.sha256\`).
-          - Inclui fontes offline, imagem de fundo sincronizada, limpeza automática de cache do WebView em upgrades e identificador discreto \`v2.0.0-test • $SHORT_SHA\` somente no debug (removido em release).
+          - Fonte verificada: \`virtius-simulacao-2.html\` (2.973.139 bytes, SHA-256 \`ba62e559834a022e9adaf4b7fc8d81b4baa783f18d3bfdf094604183c266b025\`).
+          - Inclui 8 famílias de fontes offline (17 arquivos .woff2 deduplicados), 3 imagens extraídas/deduplicadas (noos-wordmark, dock-noos-logo, muscle-fig), limpeza automática de cache do WebView em upgrades e identificador discreto \`v2.0.1-test • $SHORT_SHA\` somente no debug (removido em release).
           EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" virtius-v2-test-debug.apk virtius-v2-test-debug.apk.sha256 --clobber
           else
             gh release create "$TAG" virtius-v2-test-debug.apk virtius-v2-test-debug.apk.sha256 \
               --prerelease \
-              --title "VIRTIUS $TAG (APK de teste V2)" \
+              --title "VIRTIUS $TAG (APK de teste V2 — HTML atual)" \
               --notes-file release-notes.md
           fi
 
