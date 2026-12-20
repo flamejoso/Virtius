@@ -1,0 +1,90 @@
+{
+  "source": {
+    "name": "virtius-simulacao-2.html",
+    "bytes": 852553,
+    "sha256": "f7157da2d32dcecb4e7107649dd5242e88e91f1aa27f55a1e8b1c06558e2274b"
+  },
+  "counts": {
+    "totalFiles": 14,
+    "html": 1,
+    "js": 1,
+    "css": 1,
+    "fonts": 10,
+    "images": 1,
+    "gifs": 0
+  },
+  "totalBytes": 1022388,
+  "parityWebAndroidVerified": true,
+  "files": [
+    {
+      "path": "assets/fonts/barlow-condensed-italic-800-latin-ext.woff2",
+      "bytes": 9928,
+      "sha256": "34f700a0f27311650ecebf553a4f133342d1e17160cb2f2fc2b95ac180938ef4"
+    },
+    {
+      "path": "assets/fonts/barlow-condensed-italic-800-latin.woff2",
+      "bytes": 16284,
+      "sha256": "73f94496e81036581ab82705e9691e68e11e8682a32e36df898824cac71106c2"
+    },
+    {
+      "path": "assets/fonts/barlow-condensed-italic-900-latin-ext.woff2",
+      "bytes": 9776,
+      "sha256": "09d8be8aac669fb8499dde50c43e7228e24b73bc65be733b8fdb074ee6c6e364"
+    },
+    {
+      "path": "assets/fonts/barlow-condensed-italic-900-latin.woff2",
+      "bytes": 15548,
+      "sha256": "83282bcfc9df534b070d8231f10e511ba0c60ae63af9b5e096e4de089454bc88"
+    },
+    {
+      "path": "assets/fonts/dotgothic16-normal-400-latin-ext.woff2",
+      "bytes": 1940,
+      "sha256": "1640fece67968044c08bcecbf66c8e04873ba7beac70ea2bb0842a7cb20ecb81"
+    },
+    {
+      "path": "assets/fonts/dotgothic16-normal-400-latin.woff2",
+      "bytes": 10508,
+      "sha256": "d29abf817463fdba7e9e87fc954cfa2b60ea6534e8a79c46e858a0dc5aa6a6f6"
+    },
+    {
+      "path": "assets/fonts/fonts.css",
+      "bytes": 6235,
+      "sha256": "f78da9630576b019b017cb0ae03b915d10fb9c811cd76240616476a1f74da4c9"
+    },
+    {
+      "path": "assets/fonts/instrument-serif-italic-400-latin-ext.woff2",
+      "bytes": 8444,
+      "sha256": "a04fc7ed18a8037149ce0bfda58076709d8e0840e136ed00abbdc196b7992443"
+    },
+    {
+      "path": "assets/fonts/instrument-serif-italic-400-latin.woff2",
+      "bytes": 15684,
+      "sha256": "6ee678c33f388dd7ba59700ebea635deb98821baafd817b09891f7927177f702"
+    },
+    {
+      "path": "assets/fonts/inter-variable-latin-ext.woff2",
+      "bytes": 84800,
+      "sha256": "67278d9f80ca49fbd23c1be15a0e541eb8fd4480ef4b48a4594ee48cf181039b"
+    },
+    {
+      "path": "assets/fonts/inter-variable-latin.woff2",
+      "bytes": 48260,
+      "sha256": "b7d69bafd0704aab5f420a560e89d7d1d9794670d298c0f9c643313cc15fbe38"
+    },
+    {
+      "path": "assets/img/bg-athlete.jpg",
+      "bytes": 272044,
+      "sha256": "70f7b4b5e3951b265283191c5cb776fd8fe9b237afca6aaa81208c6a02459601"
+    },
+    {
+      "path": "index.html",
+      "bytes": 518113,
+      "sha256": "5a60903b62fc2e83cc9c8e5a90d9ad09dd36834f2b82e61b9569eab4adb11fe4"
+    },
+    {
+      "path": "virtius-bridge.js",
+      "bytes": 4824,
+      "sha256": "733acc4f8291f15f03f9220f29a8c0ac0bdfbf9be9c2f028687009a8bfa9deba"
+    }
+  ]
+}

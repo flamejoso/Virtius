@@ -7369,6 +7369,13 @@
       if (!virtiusCfg.allowTestSkipLogin && skipBtnEl) {
         skipBtnEl.remove();
       } else if (skipBtnEl) {
+        // Identificador discreto exclusivo do build de teste (removido em produção)
+        const skipSubEl = skipBtnEl.querySelector('.auth-test-skip-sub');
+        if (skipSubEl) {
+          const ver = virtiusCfg.appVersion || '2.0.0-test';
+          const sha = virtiusCfg.gitCommit ? ' • ' + virtiusCfg.gitCommit : '';
+          skipSubEl.textContent = 'Entra direto sem conta · v' + ver + sha;
+        }
         // Pular login (só build de teste): entra direto sem conta e sem apagar dados atuais
         skipBtnEl.addEventListener('click', enterApp);
       }

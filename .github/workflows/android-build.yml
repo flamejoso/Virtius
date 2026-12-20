@@ -62,6 +62,14 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
+      - name: Verify index.html inside APK matches web/index.html byte-for-byte
+        run: |
+          WEB_SHA=$(sha256sum web/index.html | awk '{print $1}')
+          APK_HTML_SHA=$(unzip -p android/app/build/outputs/apk/debug/app-debug.apk assets/www/index.html | sha256sum | awk '{print $1}')
+          echo "web/index.html SHA-256: $WEB_SHA"
+          echo "APK index.html SHA-256: $APK_HTML_SHA"
+          test "$WEB_SHA" = "$APK_HTML_SHA"
+
       - name: Build Release APK (production — hides "Pular login e testar")
         if: env.HAS_KEYSTORE == 'true'
         working-directory: android
@@ -76,23 +84,39 @@ jobs:
           VIRTIUS_KEY_PASSWORD: ${{ secrets.VIRTIUS_KEY_PASSWORD }}
         run: ./gradlew assembleRelease --no-daemon
 
+      - name: Prepare V2 APK and SHA-256 checksum
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk virtius-v2-test-debug.apk
+          sha256sum virtius-v2-test-debug.apk > virtius-v2-test-debug.apk.sha256
+          cat virtius-v2-test-debug.apk.sha256
+
       - name: Upload Test APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: virtius-test-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: virtius-v2-test-debug-apk
+          path: |
+            virtius-v2-test-debug.apk
+            virtius-v2-test-debug.apk.sha256
 
-      - name: Publish Test APK on GitHub Releases (direct .apk download)
+      - name: Publish V2 Test APK on GitHub Releases (v2.0.0-test — preserves v1.0.1-test)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.0.1-test"
-          cp android/app/build/outputs/apk/debug/app-debug.apk virtius-test-debug.apk
-          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
-          gh release create "$TAG" virtius-test-debug.apk \
-            --prerelease \
-            --title "VIRTIUS $TAG (APK de teste)" \
-            --notes "Toque em **virtius-test-debug.apk** abaixo para baixar e instalar diretamente no Android (sem precisar descompactar ZIP). Inclui fontes offline no WebView, imagem de fundo otimizada e botão 'Pular login e testar' exclusivo do build de teste."
+          TAG="v2.0.0-test"
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          APK_BYTES=$(stat -c%s virtius-v2-test-debug.apk)
+          APK_SHA=$(awk '{print $1}' virtius-v2-test-debug.apk.sha256)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" virtius-v2-test-debug.apk virtius-v2-test-debug.apk.sha256 --clobber
+          else
+            gh release create "$TAG" virtius-v2-test-debug.apk virtius-v2-test-debug.apk.sha256 \
+              --prerelease \
+              --title "VIRTIUS $TAG (APK de teste V2)" \
+              --notes "Build V2 (\`versionName 2.0.0-test\`, \`versionCode 3\`, commit \`$SHORT_SHA\`).
+- Download direto: toque em **virtius-v2-test-debug.apk** abaixo (${APK_BYTES} bytes).
+- SHA-256: \`$APK_SHA\` (também em \`virtius-v2-test-debug.apk.sha256\`).
+- Inclui fontes offline, imagem de fundo sincronizada, limpeza automática de cache do WebView em upgrades e identificador discreto \`v2.0.0-test • $SHORT_SHA\` somente no debug (removido em release)."
+          fi
 
       - name: Upload Release APK artifact
         if: env.HAS_KEYSTORE == 'true'

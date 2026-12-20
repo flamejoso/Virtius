@@ -66,7 +66,8 @@
       isNativeAndroid: false,
       firebaseConfigured: false,
       googleSignInConfigured: false,
-      appVersion: '1.0.0',
+      appVersion: '2.0.0-test',
+      gitCommit: 'local',
       buildType: 'web'
     };
     if (window.VIRTIUS_CONFIG && typeof window.VIRTIUS_CONFIG === 'object') {

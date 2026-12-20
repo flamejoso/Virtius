@@ -824,6 +824,13 @@ def main() -> None:
       if (!virtiusCfg.allowTestSkipLogin && skipBtnEl) {
         skipBtnEl.remove();
       } else if (skipBtnEl) {
+        // Identificador discreto exclusivo do build de teste (removido em produção)
+        const skipSubEl = skipBtnEl.querySelector('.auth-test-skip-sub');
+        if (skipSubEl) {
+          const ver = virtiusCfg.appVersion || '2.0.0-test';
+          const sha = virtiusCfg.gitCommit ? ' • ' + virtiusCfg.gitCommit : '';
+          skipSubEl.textContent = 'Entra direto sem conta · v' + ver + sha;
+        }
         // Pular login (só build de teste): entra direto sem conta e sem apagar dados atuais
         skipBtnEl.addEventListener('click', enterApp);
       }
@@ -1128,13 +1135,48 @@ def main() -> None:
     synced = sync_web_to_android(WEB_DIR, ANDROID_WWW)
     audit_relative_references(WEB_DIR)
     audit_relative_references(ANDROID_WWW)
-    total_kb = sum(p.stat().st_size for p in synced) / 1024.0
+
+    import json
+    src_bytes = SRC.read_bytes()
+    files_manifest = []
+    for p in synced:
+        rel = p.relative_to(WEB_DIR).as_posix()
+        b = p.read_bytes()
+        sha = hashlib.sha256(b).hexdigest()
+        android_sha = hashlib.sha256((ANDROID_WWW / rel).read_bytes()).hexdigest()
+        if sha != android_sha:
+            raise RuntimeError(f"[manifest] Parity mismatch for {rel}")
+        files_manifest.append({"path": rel, "bytes": len(b), "sha256": sha})
+
     gifs = [p for p in synced if p.suffix.lower() == ".gif"]
     fonts = [p for p in synced if p.suffix.lower() in (".woff2", ".woff", ".ttf")]
     imgs = [p for p in synced if p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".svg")]
+    manifest = {
+        "source": {
+            "name": SRC.name,
+            "bytes": len(src_bytes),
+            "sha256": hashlib.sha256(src_bytes).hexdigest(),
+        },
+        "counts": {
+            "totalFiles": len(synced),
+            "html": sum(1 for p in synced if p.suffix.lower() == ".html"),
+            "js": sum(1 for p in synced if p.suffix.lower() == ".js"),
+            "css": sum(1 for p in synced if p.suffix.lower() == ".css"),
+            "fonts": len(fonts),
+            "images": len(imgs),
+            "gifs": len(gifs),
+        },
+        "totalBytes": sum(p.stat().st_size for p in synced),
+        "parityWebAndroidVerified": True,
+        "files": files_manifest,
+    }
+    (ROOT / "ASSETS_MANIFEST.sha256.json").write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    total_kb = manifest["totalBytes"] / 1024.0
     print(
         f"OK: Synced {len(synced)} files ({total_kb:.1f} KB) to {ANDROID_WWW} "
-        f"[fonts={len(fonts)}, images={len(imgs)}, gifs={len(gifs)}]"
+        f"[fonts={len(fonts)}, images={len(imgs)}, gifs={len(gifs)}] + ASSETS_MANIFEST.sha256.json"
     )
 
 

@@ -22,6 +22,21 @@ fun propOrEnv(key: String, default: String = ""): String {
         ?: default
 }
 
+fun resolveGitCommitShort(): String {
+    val envSha = System.getenv("GITHUB_SHA")?.trim()
+    if (!envSha.isNullOrBlank()) return envSha.take(7)
+    return try {
+        val proc = ProcessBuilder("git", "rev-parse", "--short=7", "HEAD")
+            .directory(rootProject.projectDir.parentFile)
+            .redirectErrorStream(true)
+            .start()
+        val out = proc.inputStream.bufferedReader().readText().trim()
+        if (proc.waitFor() == 0 && out.matches(Regex("^[0-9a-f]{7,12}$"))) out.take(7) else "local"
+    } catch (_: Exception) {
+        "local"
+    }
+}
+
 android {
     namespace = "com.virtius.app"
     compileSdk = 36
@@ -30,10 +45,11 @@ android {
         applicationId = "com.virtius.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "2.0.0"
 
         buildConfigField("boolean", "HAS_GOOGLE_SERVICES", hasGoogleServices.toString())
+        buildConfigField("String", "GIT_COMMIT_SHORT", "\"${resolveGitCommitShort()}\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${propOrEnv("GOOGLE_WEB_CLIENT_ID")}\"")
         buildConfigField("String", "NOESIS_DEFAULT_MODEL", "\"${propOrEnv("NOESIS_MODEL", "gemini-4-hydrogen")}\"")
         buildConfigField("String", "NOESIS_BACKEND_MODE", "\"${propOrEnv("NOESIS_BACKEND", "ai_logic")}\"")

@@ -103,7 +103,9 @@ class MainActivity : AppCompatActivity() {
                 allowFileAccess = false
                 allowContentAccess = true
                 mediaPlaybackRequiresUserGesture = false
-                cacheMode = WebSettings.LOAD_DEFAULT
+                // WebViewAssetLoader serve assets locais do APK mesmo offline;
+                // LOAD_NO_CACHE no debug impede servir HTML/CSS/JS antigos de cache após update.
+                cacheMode = if (BuildConfig.DEBUG) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             }
             addJavascriptInterface(VirtiusNativeBridge(), "VirtiusNative")
@@ -144,6 +146,16 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
+        }
+
+        // Limpa cache de disco do WebView sempre que versionCode/commit mudar (e em debug),
+        // preservando localStorage do usuário e funcionamento offline via WebViewAssetLoader.
+        val prefs = getSharedPreferences("virtius_webview_meta", Context.MODE_PRIVATE)
+        val buildSig = "${BuildConfig.VERSION_CODE}-${BuildConfig.VERSION_NAME}-${BuildConfig.GIT_COMMIT_SHORT}"
+        val prevSig = prefs.getString("last_build_sig", null)
+        if (BuildConfig.DEBUG || prevSig != buildSig) {
+            webView.clearCache(true)
+            prefs.edit().putString("last_build_sig", buildSig).apply()
         }
 
         setContentView(webView)
@@ -192,7 +204,7 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html")
+        webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html?v=${BuildConfig.VERSION_CODE}-${BuildConfig.GIT_COMMIT_SHORT}")
     }
 
     private fun resolveWebClientId(): String {
@@ -222,6 +234,8 @@ class MainActivity : AppCompatActivity() {
                 put("firebaseConfigured", VirtiusApplication.isFirebaseReady)
                 put("googleSignInConfigured", resolveWebClientId().isNotBlank())
                 put("appVersion", BuildConfig.VERSION_NAME)
+                put("versionCode", BuildConfig.VERSION_CODE)
+                put("gitCommit", if (BuildConfig.DEBUG) BuildConfig.GIT_COMMIT_SHORT else "")
                 put("buildType", BuildConfig.BUILD_TYPE)
             }.toString()
         }
