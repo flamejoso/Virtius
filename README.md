@@ -1,48 +1,59 @@
 # VIRTIUS
 
-Aplicativo Android do **VIRTIUS** (interface Liquid Glass + **NOESIS** online via Firebase AI Logic / Cloud Functions + Firebase Auth E-mail/Google via Credential Manager + Firestore/Storage por usuário + App Check + Android Health Connect).
+Aplicativo Android e Web do **VIRTIUS** (interface Liquid Glass + treinadora de IA **noos** online via Firebase AI Logic + Firebase Auth E-mail/Google via Credential Manager + Firestore por usuário + App Check + Android Health Connect), operando **100% no plano gratuito Firebase Spark** (zero Blaze, zero custo).
 
-## Estado da configuração Firebase
+- **Versão atual:** `2.0.2-test` (`versionName = "2.0.2"`, `versionCode = 5`)
+- **Próxima evolução preparada:** `2.0.3` (`versionName = "2.0.3"`, `versionCode = 6`, publicada automaticamente pelo CI como `v2.0.3-test`)
+- **Repositório oficial:** `flamejoso/Virtius`
 
-O projeto Firebase **Virtius** (`virtius-d28b5`) está no plano gratuito (Spark). O app Android `com.virtius.app` foi registrado; Authentication está habilitado para e-mail/senha e Google; e o Cloud Firestore foi criado em `southamerica-east1` (São Paulo), em modo de produção. `.firebaserc` seleciona esse projeto como `default` para Firebase CLI.
+## Camada Unificada Firebase Spark (AI Studio + Web + APK Antigravity)
 
-Storage e Cloud Functions exigem upgrade para Blaze neste projeto; não há upgrade configurado. Portanto, upload de avatar no Storage e a opção NOESIS via Cloud Function não ficam prontos apenas com as mudanças deste repositório. Nenhum `google-services.json`, SHA, token App Check, chave Gemini ou credencial de assinatura foi fornecido ou commitado.
+Toda integração Firebase do VIRTIUS passa por uma **camada única** compartilhada entre o preview do **AI Studio**, a versão **Web** (`web/`) e o **APK Antigravity / GitHub Actions** (`com.virtius.app`):
 
-### Passos manuais restantes
+1. **Cliente JS unificado (`window.VirtiusBackend` em `web/virtius-bridge.js`):**
+   - Contrato único para `getAuthState`, `signInWithEmail`, `signUpWithEmail`, `signInWithGoogle`, `sendPasswordReset`, `signOut`, `deleteAccount`, `loadUserBundle`, `saveProfile`, `savePlans`, `saveHistory`, `saveHealth`, `askNoesis` e `getNoesisQuotaStatus`.
+   - No **Android (AI Studio e APK Antigravity)**, delega diretamente para a ponte nativa `VirtiusNative` sem overhead de rede.
+   - Na **Web**, detecta configuração Firebase por referência (`window.VIRTIUS_FIREBASE_WEB_CONFIG` ou `/__/firebase/init.json` no Firebase Hosting) e carrega sob demanda o Firebase Modular SDK v11 ESM com as mesmas regras, schema e cota diária.
+2. **Gateway Android unificado (`VirtiusFirebase.kt`):**
+   - Centraliza inicialização segura do `FirebaseApp`, **App Check** (`DebugAppCheckProviderFactory` com suporte a token via Intent no debug e `PlayIntegrityAppCheckProviderFactory` no release), **Auth** (E-mail/senha + Google Sign-In via Jetpack `CredentialManager` `GetSignInWithGoogleOption`), **Firestore** (resolve automaticamente banco nomeado no AI Studio ou `(default)` no APK do GitHub) e **IA `noos`** (`Firebase.ai` com `GenerativeBackend.googleAI()`, modelo padrão `gemini-3.5-flash-lite` e cache lazy).
+3. **IA `noos` com cota de 3 avaliações/dia no fuso do usuário:**
+   - Limite de **3 avaliações diárias por dia civil no fuso horário da região do usuário** (`ZoneId.systemDefault()` no Android / `Intl.DateTimeFormat().resolvedOptions().timeZone` na Web), renovando à meia-noite local.
+   - Conversas rápidas/saudações não consomem avaliação diária, e erros de rede não descontam cota.
+   - Validada também no servidor pelas regras do Firestore em `users/{uid}/aiQuota/daily` (`dayKey`, `dailyCount` `1..3`, `tzId` e `tzOffsetMinutes`).
 
-1. No Console Firebase de `virtius-d28b5`, abra **Configurações do projeto > Seus apps > Android (`com.virtius.app`)**, baixe `google-services.json` e coloque-o em `android/app/google-services.json` (arquivo local ignorado pelo Git).
-2. Gere/obtenha os certificados de assinatura e registre os SHA-1 e SHA-256 do app Android em **Configurações do projeto > Seus apps > `com.virtius.app`**. O SHA de debug pode ser obtido com `cd android && ./gradlew signingReport`; o SHA de release depende do keystore de produção. Depois de registrar as impressões, baixe novamente o `google-services.json` atualizado e substitua o arquivo local.
-3. Configure `GOOGLE_WEB_CLIENT_ID` com o ID do cliente OAuth do tipo Web do projeto: como variável `GOOGLE_WEB_CLIENT_ID` no GitHub Actions e/ou em `android/local.properties` para builds locais. O Google Sign-In também depende do provedor Google habilitado e dos SHA registrados.
-4. Para testes locais de App Check, rode o app debug configurado, obtenha o token de debug no Logcat e registre-o em **App Check > Apps > `com.virtius.app` > Gerenciar tokens de depuração**. O token é de desenvolvimento: não o commit, não o inclua no `google-services.json` nem o publique.
-5. Em **App Check**, registre/configure Play Integrity para o app de produção e associe o projeto Google Play quando solicitado. Teste primeiro builds debug e release com seus certificados; só então habilite enforcement dos serviços usados. Release requer o certificado SHA-256 correspondente.
-6. Publique somente as regras do Firestore, sem tentar implantar Storage ou Functions: `firebase deploy --only firestore:rules`. `.firebaserc` define o projeto default; confirme o projeto de destino antes de implantar.
-7. Para habilitar avatar no Storage ou a NOESIS via Cloud Function, faça upgrade do projeto para Blaze e configure faturamento. Depois crie o bucket do Storage e implante suas regras com `firebase deploy --only storage`. Para a Function opcional, cadastre `GEMINI_API_KEY` diretamente no Firebase Secret Manager (por exemplo, `firebase functions:secrets:set GEMINI_API_KEY`) e implante com `firebase deploy --only functions`. Não coloque a chave no app, no repositório ou em arquivos de configuração.
-8. Para release assinado, configure o keystore de produção e registre no GitHub Actions os secrets `VIRTIUS_KEYSTORE_BASE64`, `VIRTIUS_KEYSTORE_PASSWORD`, `VIRTIUS_KEY_ALIAS` e `VIRTIUS_KEY_PASSWORD`. Não versione o keystore nem suas senhas. Sem esses secrets, o CI compila apenas o APK debug e ignora o release.
+## Segurança e Secrets (Apenas por Referência)
+
+Nenhum `google-services.json`, keystore, senha, token de App Check, ID OAuth ou chave de API é versionado ou exposto no código:
+
+- `.env.example` lista apenas os nomes/placeholders vazios das variáveis.
+- `.env`, `google-services.json`, `firebase_applet_config.xml`, `*.keystore` e `debug.keystore.base64` estão bloqueados no `.gitignore`.
+- No **GitHub Actions** (`.github/workflows/android-build.yml`), tudo é lido exclusivamente por referência (`${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}`, `${{ secrets.VIRTIUS_DEBUG_KEYSTORE_BASE64 }}`, `${{ vars.GOOGLE_WEB_CLIENT_ID }}`, `${{ vars.NOESIS_MODEL }}` e secrets opcionais de release `VIRTIUS_KEYSTORE_*`).
 
 ## Estrutura do projeto
 
-- `web/` — Interface fiel à simulação (`index.html`, `virtius-bridge.js`, fontes locais offline em `assets/fonts/` e imagem de fundo `assets/img/bg-athlete.jpg`), gerada e espelhada em `android/app/src/main/assets/www/` por `scripts/build_web.py`.
-- `android/` — App Android nativo (`com.virtius.app`, Kotlin, WebViewAssetLoader, Credential Manager, Health Connect, Firebase BoM 35.3.0, App Check).
-  - Build `debug` (`assembleDebug`): inclui o botão **"Pular login e testar"** (`ALLOW_TEST_SKIP_LOGIN = true`) e App Check Debug.
-  - Build `release` (`assembleRelease`): remove completamente **"Pular login e testar"** (`ALLOW_TEST_SKIP_LOGIN = false`) e usa App Check Play Integrity.
-- `firestore.rules` — Regras estritas por usuário (`users/{uid}`) e trava server-side de **1 avaliação da NOESIS a cada 24h por usuário** (`users/{uid}/aiQuota/daily`).
-- `storage.rules` — Regras estritas por usuário para foto de perfil (`users/{uid}/avatar.jpg`, máx. 5 MB, apenas imagem).
-- `functions/` — Cloud Function opcional (`noesisChat`, callable com `enforceAppCheck: true`, Secret Manager `GEMINI_API_KEY` e trava atômica 1 avaliação/24h).
-- `.github/workflows/android-build.yml` — Pipeline de CI para compilar APKs de teste e produção.
-- `.env.example` — Apenas placeholders de configuração (nenhum secret real no repositório).
+- `web/` — Interface completa da simulação **2.0.2** (`index.html`, `virtius-bridge.js`, fontes locais offline em `assets/fonts/`, 142 GIFs WebP em `assets/exgif/` e 142 miniaturas WebP em `assets/exthumb/`), sincronizada byte a byte com `android/app/src/main/assets/www/` por `scripts/sync_exercise_media.mjs`.
+  - Lista de treino organizada em 3 grupos na ordem exata: **Cardio → Alongamentos/Aquecimentos → Exercícios**.
+  - Ao montar treino, a **noos** pergunta antes sobre inclusão de cardio e alongamentos/aquecimentos simples.
+- `android/` — App Android nativo (`com.virtius.app`, Kotlin, `VirtiusFirebase.kt`, `FirebaseService.kt`, `NoesisService.kt`, `MainActivity.kt`, `WebViewAssetLoader`, `CredentialManager`, `HealthConnect`, Firebase BoM 35.3.0, App Check).
+  - Build `debug` (`assembleDebug`): `versionName` `2.0.2-test` (`versionCode 5`), inclui **"Pular login e testar"** (`ALLOW_TEST_SKIP_LOGIN = true`) e App Check Debug.
+  - Build `release` (`assembleRelease`): oculta completamente **"Pular login e testar"** (`ALLOW_TEST_SKIP_LOGIN = false`) e usa App Check Play Integrity.
+- `firestore.rules` — Regras zero-trust por usuário (`users/{uid}`) e trava server-side de **3 avaliações/dia da `noos` no fuso horário local do usuário** (`users/{uid}/aiQuota/daily`), além de exclusão completa dos dados pelo próprio dono no plano Spark.
+- `.github/workflows/android-build.yml` — Pipeline gratuito do GitHub Actions que sincroniza as 142+142 mídias, compila `assembleDebug`, valida SHA-256 do HTML e contagem das mídias dentro do APK, publica o artifact `virtius-v2-test-debug-apk` e cria/atualiza a release automaticamente a partir do `versionName` (`v2.0.2-test` agora; `v2.0.3-test` ao evoluir para `2.0.3`).
 
-`scripts/build_web.py` usa como fonte a simulação externa `/home/antigravity/upload/virtius-simulacao-2.html`; ela não é versionada neste repositório. Se essa fonte não estiver disponível, altere `web/index.html` e `android/app/src/main/assets/www/index.html` em conjunto e confira que permaneçam idênticos. O script calcula a raiz do repositório a partir do próprio arquivo.
-
-## Build local
+## Build local e evolução `2.0.2` → `2.0.3`
 
 ```bash
-cd android
+# 1. Sincronizar mídias (142 exgif + 142 exthumb) e validar paridade web/ <-> assets/www/
+node scripts/sync_exercise_media.mjs && diff -qr web android/app/src/main/assets/www
+
+# 2. Compilar APK debug (2.0.2-test)
 ./gradlew assembleDebug
-# APK gerado em: android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Com `google-services.json` e os SHA configurados, compile o app e publique as regras do Firestore. Storage e Cloud Functions são opcionais e, neste projeto, dependem do upgrade para Blaze descrito acima:
+Para publicar apenas as regras atualizadas do Firestore no projeto Spark (`virtius-d28b5`, sem tocar em Storage ou Functions):
 
 ```bash
 npx -y firebase-tools@latest deploy --only firestore:rules
 ```
+
+Para evoluir da `2.0.2` para a **`2.0.3`**: basta atualizar `versionCode = 6` e `versionName = "2.0.3"` em `android/app/build.gradle.kts` (e `DEFAULT_APP_VERSION` em `web/virtius-bridge.js` se desejar no fallback web) e sincronizar com `flamejoso/Virtius` — o workflow gera automaticamente o artifact e a release `v2.0.3-test` mantendo Firebase Spark e todos os secrets por referência.

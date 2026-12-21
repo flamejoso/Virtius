@@ -680,11 +680,12 @@ def main() -> None:
         const card = aiCard();
         card.dataset.noesisError = '1';
         const code = (res && res.code) || 'UNAVAILABLE';
-        if (code === 'QUOTA_24H') {
-          aiHead(card, 'Avaliação de hoje já usada', 'Limite: 1 avaliação da noos a cada 24h');
+        if (code === 'QUOTA_DAILY' || code === 'QUOTA_24H') {
+          const dailyLimit = (res && res.dailyLimit) || 3;
+          aiHead(card, 'Limite de hoje atingido', 'Limite: ' + dailyLimit + ' avaliações da noos por dia');
           card.appendChild(aiEl('div', 'ai-note',
-            (res.error || 'Você já usou sua avaliação da noos nas últimas 24h.')
-            + (res.retryAfterText ? ' Libera novamente em ' + res.retryAfterText + '.' : '')));
+            (res.error || ('Você já usou suas ' + dailyLimit + ' avaliações diárias da noos hoje.'))
+            + (res.retryAfterText ? ' Libera novamente à meia-noite (em ' + res.retryAfterText + ').' : '')));
           const actions = aiActions(card);
           actions.appendChild(aiAction('Abrir Planos', true, () => openPlans()));
           actions.appendChild(aiAction('Ver Treinos', false, () => { setDock('workouts'); openWorkout(currentWorkout); }));
@@ -768,7 +769,7 @@ def main() -> None:
         typing.innerHTML = '<span class="typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>';
         thread.scrollTop = thread.scrollHeight;
         try {
-          if (window.VirtiusBackend && window.VirtiusBackend.isNative()) {
+          if (window.VirtiusBackend && window.VirtiusBackend.hasFirebase()) {
             const res = await window.VirtiusBackend.askNoesis(prompt, buildNoesisContext());
             typing.remove();
             if (res && res.ok) renderOnlineNoesisResponse(res);
@@ -778,7 +779,7 @@ def main() -> None:
             renderNoesisErrorCard({
               ok: false,
               code: 'NOT_CONFIGURED',
-              error: 'A noos online funciona no app Android conectado ao Firebase (Firebase AI Logic / Cloud Function). Nenhuma resposta simulada foi gerada.'
+              error: 'A noos online funciona conectada à camada Firebase Spark (Firebase AI Logic). Nenhuma resposta simulada foi gerada.'
             }, prompt);
           }
         } catch (err) {
@@ -1329,7 +1330,7 @@ def main() -> None:
             "Extended env(safe-area-inset-*) rules with native Android --native-sa* CSS vars",
             "Added discreet debug-only version marker #authDebugVersion alongside #authSkipTestBtn (both removed in release)",
             "Guarded unbundled optional assets/exgif, assets/exthumb, assets/ex3d folders to prevent 404/CDN calls offline",
-            "Injected virtius-bridge.js and wired Firebase Auth, Google Credential Manager, Firestore, Storage, Health Connect, and online-only NOESIS (1/24h)",
+            "Injected virtius-bridge.js unified Spark API (Auth, Google Credential Manager, Firestore, App Check, Health Connect, and online-only noos 3/day in local timezone)",
         ],
         "extractedImages": extracted_imgs,
         "externalExerciseMediaBundled": {

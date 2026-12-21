@@ -66,8 +66,7 @@ jobs:
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
           NOESIS_MODEL: ${{ vars.NOESIS_MODEL || 'gemini-3.5-flash-lite' }}
-          NOESIS_BACKEND: ${{ vars.NOESIS_BACKEND || 'ai_logic' }}
-          NOESIS_FUNCTION_REGION: ${{ vars.NOESIS_FUNCTION_REGION || 'southamerica-east1' }}
+          NOESIS_BACKEND: 'ai_logic'
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
@@ -76,9 +75,19 @@ jobs:
         run: |
           WEB_SHA=$(sha256sum web/index.html | awk '{print $1}')
           APK_HTML_SHA=$(unzip -p android/app/build/outputs/apk/debug/app-debug.apk assets/www/index.html | sha256sum | awk '{print $1}')
+          EXGIF_COUNT=$(find web/assets/exgif -maxdepth 1 -type f -name '*.webp' | wc -l | tr -d ' ')
+          EXTHUMB_COUNT=$(find web/assets/exthumb -maxdepth 1 -type f -name '*.webp' | wc -l | tr -d ' ')
           echo "web/index.html SHA-256: $WEB_SHA"
           echo "APK index.html SHA-256: $APK_HTML_SHA"
-          test "$WEB_SHA" = "$APK_HTML_SHA"; echo "exgif no APK: $(unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -c 'assets/www/assets/exgif/.*webp' || true) (esperado $EXGIF_COUNT)"; echo "exthumb no APK: $(unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -c 'assets/www/assets/exthumb/.*webp' || true) (esperado $EXTHUMB_COUNT)"; test "$(unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -c 'assets/www/assets/exgif/.*webp' || true)" = "$EXGIF_COUNT"; test "$(unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -c 'assets/www/assets/exthumb/.*webp' || true)" = "$EXTHUMB_COUNT"; unzip -p android/app/build/outputs/apk/debug/app-debug.apk 'classes*.dex' | grep -a -q 'gemini-3.5-flash-lite' && echo "modelo embutido no APK: gemini-3.5-flash-lite"; for s in $ANDROID_HOME/build-tools/*/apksigner; do "$s" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | grep -E 'SHA-1|SHA-256'; break; done || true
+          test "$WEB_SHA" = "$APK_HTML_SHA"
+          APK_EXGIF_COUNT=$(unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -c 'assets/www/assets/exgif/.*\.webp' || true)
+          APK_EXTHUMB_COUNT=$(unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -c 'assets/www/assets/exthumb/.*\.webp' || true)
+          echo "exgif no APK: $APK_EXGIF_COUNT (esperado $EXGIF_COUNT)"
+          echo "exthumb no APK: $APK_EXTHUMB_COUNT (esperado $EXTHUMB_COUNT)"
+          test "$APK_EXGIF_COUNT" = "$EXGIF_COUNT"
+          test "$APK_EXTHUMB_COUNT" = "$EXTHUMB_COUNT"
+          unzip -p android/app/build/outputs/apk/debug/app-debug.apk 'classes*.dex' | grep -a -q 'gemini-3.5-flash-lite' && echo "modelo embutido no APK: gemini-3.5-flash-lite"
+          for s in $ANDROID_HOME/build-tools/*/apksigner; do "$s" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | grep -E 'SHA-1|SHA-256'; break; done || true
 
       - name: Build Release APK (production — hides "Pular login e testar")
         if: env.HAS_KEYSTORE == 'true'
@@ -86,8 +95,7 @@ jobs:
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
           NOESIS_MODEL: ${{ vars.NOESIS_MODEL || 'gemini-3.5-flash-lite' }}
-          NOESIS_BACKEND: ${{ vars.NOESIS_BACKEND || 'ai_logic' }}
-          NOESIS_FUNCTION_REGION: ${{ vars.NOESIS_FUNCTION_REGION || 'southamerica-east1' }}
+          NOESIS_BACKEND: 'ai_logic'
           VIRTIUS_KEYSTORE_PATH: release.keystore
           VIRTIUS_KEYSTORE_PASSWORD: ${{ secrets.VIRTIUS_KEYSTORE_PASSWORD }}
           VIRTIUS_KEY_ALIAS: ${{ secrets.VIRTIUS_KEY_ALIAS }}
@@ -109,21 +117,24 @@ jobs:
             virtius-v2-test-debug.apk.sha256
             virtius-release.apk*
 
-      - name: Publish V2.0.2 Test APK on GitHub Releases (v2.0.2-test — preserves previous releases)
+      - name: Publish Test APK on GitHub Releases (auto tag from versionName — preserves previous releases)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v2.0.2-test"
+          META="android/app/build/outputs/apk/debug/output-metadata.json"
+          VERSION_NAME=$(node -e "const m=JSON.parse(require('fs').readFileSync('$META','utf8')); console.log(m.elements[0].versionName)")
+          VERSION_CODE=$(node -e "const m=JSON.parse(require('fs').readFileSync('$META','utf8')); console.log(m.elements[0].versionCode)")
+          TAG="v${VERSION_NAME}"
           SHORT_SHA="${GITHUB_SHA:0:7}"
           APK_BYTES=$(stat -c%s virtius-v2-test-debug.apk)
           APK_SHA=$(awk '{print $1}' virtius-v2-test-debug.apk.sha256)
           cat <<EOF > release-notes.md
-          Nova versão da interface VIRTIUS (versionName \`2.0.2-test\`, versionCode \`5\`, commit \`$SHORT_SHA\`).
+          Build \`${TAG}\` a partir do HTML atual da simulação (versionName \`${VERSION_NAME}\`, versionCode \`${VERSION_CODE}\`, commit \`${SHORT_SHA}\`).
 
-          - Download direto: toque em **virtius-v2-test-debug.apk** abaixo ($APK_BYTES bytes).
-          - SHA-256: \`$APK_SHA\` (também em \`virtius-v2-test-debug.apk.sha256\`).
-          - Fonte verificada: \`virtius-simulacao-2.html\` (3.216.459 bytes, SHA-256 \`49198264183bfabad57c93641756aae8495b89860035fc9dbf78f6a8ccc84098\`).
-          - Inclui 8 famílias de fontes offline (17 arquivos .woff2 deduplicados), 142 animações de exercício (\`exgif\`) + 142 miniaturas (\`exthumb\`), 3 imagens extraídas/deduplicadas (noos-wordmark, dock-noos-logo, muscle-fig), limpeza automática de cache do WebView em upgrades e identificador discreto \`v2.0.2-test • $SHORT_SHA\` somente no debug (removido em release).
+          - Download direto: toque em **virtius-v2-test-debug.apk** abaixo (${APK_BYTES} bytes).
+          - SHA-256: \`${APK_SHA}\` (também em \`virtius-v2-test-debug.apk.sha256\`).
+          - Firebase Spark gratuito (sem Blaze): login e-mail/senha + Google Sign-In via Credential Manager, App Check e IA **noos** com limite de 3 avaliações/dia no fuso horário local do usuário.
+          - Lista de treino em 3 grupos (Cardio, Alongamentos/Aquecimentos e Exercícios), 142 GIFs + 142 miniaturas WebP e identificador discreto \`${TAG} • ${SHORT_SHA}\` somente no debug (removido em release).
           EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" virtius-v2-test-debug.apk virtius-v2-test-debug.apk.sha256 --clobber
@@ -131,9 +142,8 @@ jobs:
           else
             gh release create "$TAG" virtius-v2-test-debug.apk virtius-v2-test-debug.apk.sha256 \
               --prerelease \
-              --title "VIRTIUS $TAG (APK de teste V2 — nova interface)" \
+              --title "VIRTIUS ${TAG} (APK de teste)" \
               --notes-file release-notes.md
-            if [ -f virtius-release.apk ]; then gh release upload "$TAG" virtius-release.apk virtius-release.apk.sha256 --clobber; fi
           fi
 
       - name: Upload Release APK artifact

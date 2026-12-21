@@ -10,21 +10,24 @@ if (hasGoogleServices) {
     apply(plugin = "com.google.gms.google-services")
 }
 
-val localProps = Properties().apply {
-    val f = rootProject.file("local.properties")
+layout.buildDirectory.set(rootProject.layout.projectDirectory.dir("app/build"))
+
+val envProps = Properties().apply {
+    val f = rootProject.file(".env")
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
 fun propOrEnv(key: String, default: String = ""): String {
-    return listOf(findProperty(key) as String?, localProps.getProperty(key), System.getenv(key)).firstOrNull { !it.isNullOrBlank() }?.trim() ?: default
+    return listOf(findProperty(key) as String?, envProps.getProperty(key), System.getenv(key)).firstOrNull { !it.isNullOrBlank() }?.trim() ?: default
 }
 
 fun resolveGitCommitShort(): String {
     val envSha = System.getenv("GITHUB_SHA")?.trim()
     if (!envSha.isNullOrBlank()) return envSha.take(7)
     return try {
+        val gitDir = if (rootProject.file(".git").exists()) rootProject.projectDir else rootProject.projectDir.parentFile
         val proc = ProcessBuilder("git", "rev-parse", "--short=7", "HEAD")
-            .directory(rootProject.projectDir.parentFile)
+            .directory(gitDir)
             .redirectErrorStream(true)
             .start()
         val out = proc.inputStream.bufferedReader().readText().trim()
@@ -49,11 +52,20 @@ android {
         buildConfigField("String", "GIT_COMMIT_SHORT", "\"${resolveGitCommitShort()}\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${propOrEnv("GOOGLE_WEB_CLIENT_ID")}\"")
         buildConfigField("String", "NOESIS_DEFAULT_MODEL", "\"${propOrEnv("NOESIS_MODEL", "gemini-3.5-flash-lite")}\"")
-        buildConfigField("String", "NOESIS_BACKEND_MODE", "\"${propOrEnv("NOESIS_BACKEND", "ai_logic")}\"")
+        buildConfigField("String", "NOESIS_BACKEND_MODE", "\"ai_logic\"")
         buildConfigField("String", "NOESIS_FUNCTION_REGION", "\"${propOrEnv("NOESIS_FUNCTION_REGION", "southamerica-east1")}\"")
     }
 
     signingConfigs {
+        val aiStudioDebugKeystore = file("${rootDir}/debug.keystore")
+        if (aiStudioDebugKeystore.exists()) {
+            create("debugConfig") {
+                storeFile = aiStudioDebugKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
         create("release") {
             val storePath = propOrEnv("VIRTIUS_KEYSTORE_PATH")
             if (storePath.isNotBlank() && file(storePath).exists()) {
@@ -70,6 +82,7 @@ android {
             // Botão "Pular login e testar" existe APENAS em build de teste/debug
             buildConfigField("boolean", "ALLOW_TEST_SKIP_LOGIN", "true")
             versionNameSuffix = "-test"
+            signingConfigs.findByName("debugConfig")?.let { signingConfig = it }
         }
         release {
             // Produção: botão "Pular login e testar" completamente oculto/removido
@@ -110,12 +123,12 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.1")
 
-    // Firebase BoM + Auth, Firestore, Storage, App Check, Remote Config, Functions, AI Logic
+    // Firebase BoM + Auth, Firestore, Storage, App Check, Remote Config, AI Logic (100% Spark — sem Blaze)
     implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-storage")
-    implementation("com.google.firebase:firebase-functions")
+    // implementation("com.google.firebase:firebase-functions") // Desativado: plano Spark sem Blaze
     implementation("com.google.firebase:firebase-ai")
     implementation("com.google.firebase:firebase-config")
     implementation("com.google.firebase:firebase-appcheck-playintegrity")

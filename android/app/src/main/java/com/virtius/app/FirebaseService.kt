@@ -13,13 +13,18 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageMetadata
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.tasks.await
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Collections
 
 class FirebaseService {
 
-    private fun ensureReady(): Boolean = VirtiusApplication.isFirebaseReady
+    private val knownProfileUids = Collections.synchronizedSet(HashSet<String>())
+
+    private fun ensureReady(): Boolean = VirtiusFirebase.isReady
 
     private fun notConfigured(action: String): JSONObject = JSONObject().apply {
         put("ok", false)
@@ -45,7 +50,7 @@ class FirebaseService {
     }
 
     private suspend fun buildUserJson(user: FirebaseUser): JSONObject {
-        val db = FirebaseFirestore.getInstance()
+        val db = VirtiusFirebase.firestore()
         val snap = try {
             db.collection("users").document(user.uid).get().await()
         } catch (_: Exception) {
@@ -77,7 +82,7 @@ class FirebaseService {
                 put("firebaseConfigured", false)
             }
         }
-        val user = FirebaseAuth.getInstance().currentUser
+        val user = VirtiusFirebase.auth().currentUser
             ?: return JSONObject().apply {
                 put("signedIn", false)
                 put("onboardingCompleted", false)
@@ -89,7 +94,7 @@ class FirebaseService {
     suspend fun signInWithEmail(email: String, password: String): JSONObject {
         if (!ensureReady()) return notConfigured("entrar com e-mail")
         return try {
-            val res = FirebaseAuth.getInstance().signInWithEmailAndPassword(email, password).await()
+            val res = VirtiusFirebase.auth().signInWithEmailAndPassword(email, password).await()
             val user = res.user ?: throw IllegalStateException("Usuário ausente")
             JSONObject().apply {
                 put("ok", true)
@@ -106,7 +111,7 @@ class FirebaseService {
     suspend fun signUpWithEmail(email: String, password: String, name: String): JSONObject {
         if (!ensureReady()) return notConfigured("criar conta")
         return try {
-            val res = FirebaseAuth.getInstance().createUserWithEmailAndPassword(email, password).await()
+            val res = VirtiusFirebase.auth().createUserWithEmailAndPassword(email, password).await()
             val user = res.user ?: throw IllegalStateException("Usuário ausente")
             if (name.isNotBlank()) {
                 val update = UserProfileChangeRequest.Builder().setDisplayName(name).build()
@@ -128,7 +133,7 @@ class FirebaseService {
         if (!ensureReady()) return notConfigured("entrar com Google")
         return try {
             val cred = GoogleAuthProvider.getCredential(idToken, null)
-            val res = FirebaseAuth.getInstance().signInWithCredential(cred).await()
+            val res = VirtiusFirebase.auth().signInWithCredential(cred).await()
             val user = res.user ?: throw IllegalStateException("Usuário Google ausente")
             JSONObject().apply {
                 put("ok", true)
@@ -145,7 +150,7 @@ class FirebaseService {
     suspend fun sendPasswordReset(email: String): JSONObject {
         if (!ensureReady()) return notConfigured("recuperar senha")
         return try {
-            FirebaseAuth.getInstance().sendPasswordResetEmail(email).await()
+            VirtiusFirebase.auth().sendPasswordResetEmail(email).await()
             JSONObject().put("ok", true)
         } catch (e: Exception) {
             JSONObject().apply {
@@ -164,7 +169,7 @@ class FirebaseService {
    */
   suspend fun deleteAccount(password: String?, googleIdToken: String?): JSONObject {
       if (!ensureReady()) return notConfigured("excluir a conta")
-      val user = FirebaseAuth.getInstance().currentUser
+      val user = VirtiusFirebase.auth().currentUser
           ?: return JSONObject().put("ok", false)
               .put("code", "NOT_SIGNED_IN")
               .put("error", "Não autenticado.")
@@ -211,7 +216,7 @@ class FirebaseService {
 
   /** Apaga users/{uid}, suas subcoleções conhecidas e o avatar. */
   private suspend fun deleteUserData(uid: String) {
-      val firestore = FirebaseFirestore.getInstance()
+      val firestore = VirtiusFirebase.firestore()
       val userRef = firestore.collection("users").document(uid)
       val batch = firestore.batch()
       // O Firestore não apaga subcoleções junto com o documento pai.
@@ -224,39 +229,45 @@ class FirebaseService {
       try {
           FirebaseStorage.getInstance().reference
               .child("users/$uid/avatar.jpg").delete().await()
-      } catch (e: Exception) {
-          // Sem avatar não deve impedir a exclusão da conta.
-          val msg = e.message.orEmpty()
-          if (!msg.contains("object-not-found") &&
-              !msg.contains("does not exist")) throw e
+      } catch (_: Exception) {
+          // Sem avatar ou sem Storage habilitado no plano Spark não deve impedir a exclusão da conta.
       }
   }
 
   fun signOut(): JSONObject {
         if (ensureReady()) {
-            runCatching { FirebaseAuth.getInstance().signOut() }
+            runCatching { VirtiusFirebase.auth().signOut() }
         }
         return JSONObject().put("ok", true)
     }
 
     suspend fun loadUserBundle(): JSONObject {
         if (!ensureReady()) return notConfigured("carregar dados")
-        val uid = FirebaseAuth.getInstance().currentUser?.uid
+        val uid = VirtiusFirebase.auth().currentUser?.uid
             ?: return JSONObject().put("ok", false).put("error", "Não autenticado.")
         return try {
-            val db = FirebaseFirestore.getInstance()
+            val db = VirtiusFirebase.firestore()
             val userRef = db.collection("users").document(uid)
-            val profileSnap = userRef.get().await()
-            val plansSnap = userRef.collection("plans").document("state").get().await()
-            val historySnap = userRef.collection("history").document("state").get().await()
-            val healthSnap = userRef.collection("health").document("state").get().await()
+            coroutineScope {
+                val profileDeferred = async { userRef.get().await() }
+                val plansDeferred = async { userRef.collection("plans").document("state").get().await() }
+                val historyDeferred = async { userRef.collection("history").document("state").get().await() }
+                val healthDeferred = async { userRef.collection("health").document("state").get().await() }
 
-            JSONObject().apply {
-                put("ok", true)
-                if (profileSnap.exists()) put("profile", mapToJson(profileSnap.data))
-                if (plansSnap.exists()) put("plans", mapToJson(plansSnap.data))
-                if (historySnap.exists()) put("history", mapToJson(historySnap.data))
-                if (healthSnap.exists()) put("health", mapToJson(healthSnap.data))
+                val profileSnap = profileDeferred.await()
+                val plansSnap = plansDeferred.await()
+                val historySnap = historyDeferred.await()
+                val healthSnap = healthDeferred.await()
+
+                if (profileSnap.exists()) knownProfileUids.add(uid)
+
+                JSONObject().apply {
+                    put("ok", true)
+                    if (profileSnap.exists()) put("profile", mapToJson(profileSnap.data))
+                    if (plansSnap.exists()) put("plans", mapToJson(plansSnap.data))
+                    if (historySnap.exists()) put("history", mapToJson(historySnap.data))
+                    if (healthSnap.exists()) put("health", mapToJson(healthSnap.data))
+                }
             }
         } catch (e: Exception) {
             JSONObject().put("ok", false).put("error", "Falha ao sincronizar seus dados.")
@@ -265,7 +276,7 @@ class FirebaseService {
 
     suspend fun saveProfile(profileJson: JSONObject): JSONObject {
         if (!ensureReady()) return JSONObject().put("ok", false)
-        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return JSONObject().put("ok", false)
+        val uid = VirtiusFirebase.auth().currentUser?.uid ?: return JSONObject().put("ok", false)
         return try {
             val data = hashMapOf<String, Any?>(
                 "name" to profileJson.optString("name", "Atleta").take(80),
@@ -348,10 +359,13 @@ class FirebaseService {
                 data["uiPrefs"] = map
             }
 
-            val ref = FirebaseFirestore.getInstance().collection("users").document(uid)
-            val existing = runCatching { ref.get().await() }.getOrNull()
-            if (existing == null || !existing.exists()) {
-                data["createdAt"] = FieldValue.serverTimestamp()
+            val ref = VirtiusFirebase.firestore().collection("users").document(uid)
+            if (!knownProfileUids.contains(uid)) {
+                val existing = runCatching { ref.get().await() }.getOrNull()
+                if (existing == null || !existing.exists()) {
+                    data["createdAt"] = FieldValue.serverTimestamp()
+                }
+                knownProfileUids.add(uid)
             }
             ref.set(data, SetOptions.merge()).await()
             JSONObject().put("ok", true)
@@ -362,14 +376,14 @@ class FirebaseService {
 
     suspend fun savePlans(payload: String, slotsCount: Int): JSONObject {
         if (!ensureReady()) return JSONObject().put("ok", false)
-        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return JSONObject().put("ok", false)
+        val uid = VirtiusFirebase.auth().currentUser?.uid ?: return JSONObject().put("ok", false)
         return try {
             val data = hashMapOf(
                 "payload" to payload.take(200_000),
                 "slotsCount" to slotsCount.coerceIn(1, 10),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            FirebaseFirestore.getInstance()
+            VirtiusFirebase.firestore()
                 .collection("users").document(uid)
                 .collection("plans").document("state")
                 .set(data)
@@ -382,14 +396,14 @@ class FirebaseService {
 
     suspend fun saveHistory(logsJson: String, feelingsJson: String): JSONObject {
         if (!ensureReady()) return JSONObject().put("ok", false)
-        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return JSONObject().put("ok", false)
+        val uid = VirtiusFirebase.auth().currentUser?.uid ?: return JSONObject().put("ok", false)
         return try {
             val data = hashMapOf(
                 "logsJson" to logsJson.take(200_000),
                 "feelingsJson" to feelingsJson.take(100_000),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            FirebaseFirestore.getInstance()
+            VirtiusFirebase.firestore()
                 .collection("users").document(uid)
                 .collection("history").document("state")
                 .set(data)
@@ -402,13 +416,13 @@ class FirebaseService {
 
     suspend fun saveHealth(payload: String): JSONObject {
         if (!ensureReady()) return JSONObject().put("ok", false)
-        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return JSONObject().put("ok", false)
+        val uid = VirtiusFirebase.auth().currentUser?.uid ?: return JSONObject().put("ok", false)
         return try {
             val data = hashMapOf(
                 "payload" to payload.take(100_000),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            FirebaseFirestore.getInstance()
+            VirtiusFirebase.firestore()
                 .collection("users").document(uid)
                 .collection("health").document("state")
                 .set(data)
@@ -421,7 +435,7 @@ class FirebaseService {
 
     suspend fun uploadAvatar(dataUrl: String): JSONObject {
         if (!ensureReady()) return JSONObject().put("ok", false)
-        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return JSONObject().put("ok", false)
+        val uid = VirtiusFirebase.auth().currentUser?.uid ?: return JSONObject().put("ok", false)
         return try {
             val base64Part = dataUrl.substringAfter("base64,", "")
             if (base64Part.isBlank()) return JSONObject().put("ok", false).put("error", "Imagem inválida.")
@@ -438,7 +452,7 @@ class FirebaseService {
 
     suspend fun deleteAvatar(): JSONObject {
         if (!ensureReady()) return JSONObject().put("ok", false)
-        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return JSONObject().put("ok", false)
+        val uid = VirtiusFirebase.auth().currentUser?.uid ?: return JSONObject().put("ok", false)
         runCatching {
             FirebaseStorage.getInstance().reference.child("users/$uid/avatar.jpg").delete().await()
         }

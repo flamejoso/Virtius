@@ -27,11 +27,13 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewAssetLoader
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -42,12 +44,17 @@ import java.io.File
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
-    private val firebaseService = FirebaseService()
+    private val firebaseService: FirebaseService
+        get() = VirtiusFirebase.authData()
     private lateinit var noesisService: NoesisService
     private lateinit var healthConnectManager: HealthConnectManager
 
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var pendingHealthConnectCallbackId: String? = null
+    private var lastTopDp: Int = 0
+    private var lastBottomDp: Int = 0
+    private var lastLeftDp: Int = 0
+    private var lastRightDp: Int = 0
 
     private val openDocumentLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -83,11 +90,18 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Configura Firebase App Check antes de qualquer operação Firebase/IA
+        configureAppCheck(this, intent)
+
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
 
-        noesisService = NoesisService(applicationContext)
+        noesisService = VirtiusFirebase.noos(applicationContext)
         healthConnectManager = HealthConnectManager(applicationContext)
 
         val assetLoader = WebViewAssetLoader.Builder()
@@ -95,7 +109,8 @@ class MainActivity : AppCompatActivity() {
             .build()
 
         webView = WebView(this).apply {
-            setBackgroundColor(Color.parseColor("#030712"))
+            setBackgroundColor(Color.BLACK)
+            setLayerType(WebView.LAYER_TYPE_HARDWARE, null)
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
@@ -119,6 +134,10 @@ class MainActivity : AppCompatActivity() {
 
                 override fun onPageFinished(view: WebView, url: String?) {
                     super.onPageFinished(view, url)
+                    view.evaluateJavascript(
+                        "document.documentElement.classList.add('is-native-android'); window.__virtiusApplyInsets && window.__virtiusApplyInsets($lastTopDp, $lastBottomDp, $lastLeftDp, $lastRightDp);",
+                        null
+                    )
                     view.requestApplyInsets()
                 }
             }
@@ -163,13 +182,13 @@ class MainActivity : AppCompatActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(webView) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val density = resources.displayMetrics.density.coerceAtLeast(1f)
-            val topDp = (bars.top / density).toInt()
-            val bottomDp = (bars.bottom / density).toInt()
-            val leftDp = (bars.left / density).toInt()
-            val rightDp = (bars.right / density).toInt()
+            lastTopDp = (bars.top / density).toInt()
+            lastBottomDp = (bars.bottom / density).toInt()
+            lastLeftDp = (bars.left / density).toInt()
+            lastRightDp = (bars.right / density).toInt()
             webView.post {
                 webView.evaluateJavascript(
-                    "window.__virtiusApplyInsets && window.__virtiusApplyInsets($topDp, $bottomDp, $leftDp, $rightDp);",
+                    "window.__virtiusApplyInsets && window.__virtiusApplyInsets($lastTopDp, $lastBottomDp, $lastLeftDp, $lastRightDp);",
                     null
                 )
             }
@@ -207,11 +226,7 @@ class MainActivity : AppCompatActivity() {
         webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html?v=${BuildConfig.VERSION_CODE}-${BuildConfig.GIT_COMMIT_SHORT}")
     }
 
-    private fun resolveWebClientId(): String {
-        if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()) return BuildConfig.GOOGLE_WEB_CLIENT_ID
-        val resId = resources.getIdentifier("default_web_client_id", "string", packageName)
-        return if (resId != 0) getString(resId) else ""
-    }
+    private fun resolveWebClientId(): String = VirtiusFirebase.resolveWebClientId(this)
 
     private fun resolveJs(cbId: String, payload: JSONObject) {
         val safeCb = JSONObject.quote(cbId)
@@ -227,18 +242,7 @@ class MainActivity : AppCompatActivity() {
     inner class VirtiusNativeBridge {
 
         @JavascriptInterface
-        fun getConfigSync(): String {
-            return JSONObject().apply {
-                put("allowTestSkipLogin", BuildConfig.ALLOW_TEST_SKIP_LOGIN)
-                put("isNativeAndroid", true)
-                put("firebaseConfigured", VirtiusApplication.isFirebaseReady)
-                put("googleSignInConfigured", resolveWebClientId().isNotBlank())
-                put("appVersion", BuildConfig.VERSION_NAME)
-                put("versionCode", BuildConfig.VERSION_CODE)
-                put("gitCommit", if (BuildConfig.DEBUG) BuildConfig.GIT_COMMIT_SHORT else "")
-                put("buildType", BuildConfig.BUILD_TYPE)
-            }.toString()
-        }
+        fun getConfigSync(): String = VirtiusFirebase.buildRuntimeConfig(this@MainActivity).toString()
 
         @JavascriptInterface
         fun getAuthState(cbId: String, payloadJson: String) {
@@ -302,23 +306,10 @@ class MainActivity : AppCompatActivity() {
                     return@launch
                 }
                 try {
-                    val credentialManager = CredentialManager.create(this@MainActivity)
-                    val googleIdOption = GetGoogleIdOption.Builder()
-                        .setFilterByAuthorizedAccounts(false)
-                        .setServerClientId(webClientId)
-                        .setAutoSelectEnabled(false)
-                        .build()
-                    val request = GetCredentialRequest.Builder()
-                        .addCredentialOption(googleIdOption)
-                        .build()
-                    val result = credentialManager.getCredential(this@MainActivity, request)
-                    val credential = result.credential
-                    if (credential is CustomCredential &&
-                        credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-                    ) {
-                        val googleCred = GoogleIdTokenCredential.createFrom(credential.data)
+                    val idToken = requestGoogleIdTokenForSignIn(webClientId)
+                    if (!idToken.isNullOrBlank()) {
                         val authRes = withContext(Dispatchers.IO) {
-                            firebaseService.signInWithGoogleIdToken(googleCred.idToken)
+                            firebaseService.signInWithGoogleIdToken(idToken)
                         }
                         resolveJs(cbId, authRes)
                     } else {
@@ -329,12 +320,20 @@ class MainActivity : AppCompatActivity() {
                     }
                 } catch (_: GetCredentialCancellationException) {
                     resolveJs(cbId, JSONObject().put("ok", false).put("cancelled", true))
+                } catch (_: NoCredentialException) {
+                    resolveJs(
+                        cbId,
+                        JSONObject().put("ok", false).put(
+                            "error",
+                            "Nenhuma conta Google disponível neste aparelho. Adicione uma conta Google nas configurações do Android e confira o SHA-1/SHA-256 no Firebase."
+                        )
+                    )
                 } catch (e: Exception) {
                     resolveJs(
                         cbId,
                         JSONObject().put("ok", false).put(
                             "error",
-                            "Não foi possível concluir o login Google (${e.javaClass.simpleName}). Confira o SHA-1/SHA-256 no Firebase."
+                            "Não foi possível concluir o login Google (${e.javaClass.simpleName}). Confira o SHA-1/SHA-256 e o provedor Google no Firebase."
                         )
                     )
                 }
@@ -394,32 +393,18 @@ class MainActivity : AppCompatActivity() {
           runCatching { android.webkit.WebStorage.getInstance().deleteAllData() }
         }
 
+        /** Fluxo explícito de login com Google via camada unificada VirtiusFirebase (Credential Manager). */
+        private suspend fun requestGoogleIdTokenForSignIn(webClientId: String): String? =
+            VirtiusFirebase.requestGoogleIdToken(this@MainActivity, webClientId)
+
         /** Pede a confirmação da conta Google para reautenticar a exclusão. */
         private suspend fun requestGoogleIdToken(): String? {
-          val webClientId = resolveWebClientId() ?: return null
-          // Só contas já autorizadas; se nenhuma, tenta o seletor completo.
-          for (filterAuthorized in listOf(true, false)) {
-            try {
-              val googleIdOption = GetGoogleIdOption.Builder()
-                  .setFilterByAuthorizedAccounts(filterAuthorized)
-                  .setServerClientId(webClientId)
-                  .setAutoSelectEnabled(false)
-                  .build()
-              val request = GetCredentialRequest.Builder()
-                  .addCredentialOption(googleIdOption).build()
-              val result = CredentialManager.create(this@MainActivity)
-                  .getCredential(this@MainActivity, request)
-              val credential = result.credential
-              if (credential is CustomCredential &&
-                  credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                return GoogleIdTokenCredential.createFrom(credential.data).idToken
-              }
-              return null
-            } catch (e: Exception) {
-              if (!filterAuthorized) return null
+            val webClientId = resolveWebClientId().ifBlank { return null }
+            return try {
+                VirtiusFirebase.requestGoogleIdToken(this@MainActivity, webClientId)
+            } catch (_: Exception) {
+                null
             }
-          }
-          return null
         }
 
         @JavascriptInterface
