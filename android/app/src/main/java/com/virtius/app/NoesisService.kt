@@ -271,7 +271,7 @@ class NoesisService(private val context: Context) {
             parsed.put("model", modelName)
             if (isEvaluation) {
                 try {
-                    quotaRef.set(mapOf("lastUsedAt" to System.currentTimeMillis(), "count" to currentCount + 1, "updatedAt" to FieldValue.serverTimestamp()), com.google.firebase.firestore.SetOptions.merge()).await()
+                    quotaRef.set(mapOf("lastUsedAt" to FieldValue.serverTimestamp(), "count" to currentCount + 1, "updatedAt" to FieldValue.serverTimestamp()), com.google.firebase.firestore.SetOptions.merge()).await()
                     parsed.put("quotaMessage", "Avaliação de hoje registrada (limite: 1 avaliação a cada 24h).")
                 } catch (e: Exception) {
                     parsed.put("quotaMessage", "Avaliação concluída.")
