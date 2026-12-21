@@ -11,65 +11,41 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Aplicar correcoes
+      - name: Aplicar icone
         run: |
           python3 - <<'PY'
-          import re, pathlib
-          NEW = "M 104 166 Q 178 190 212 224 L 256 336 L 332 168 L 238 200 L 424 84 L 256 436 L 104 166 Z"
-          OLD = "M 704 2 L 445 100 L 507 139 L 267 570 L 213 292 L 3 291 L 153 758 L 319 758 L 666 239 L 736 276 Z"
-          # web: reverter logo para a antiga (V com seta), mantendo dedup do erro
-          p = pathlib.Path("web/index.html")
-          lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
-          n_path = 0; n_vb = 0
-          for i, ln in enumerate(lines):
-              if NEW in ln:
-                  n_vb += ln.count('viewBox="0 0 512 512"')
-                  ln = ln.replace('viewBox="0 0 512 512"', 'viewBox="0 0 739 762"')
-                  n_path += ln.count(NEW)
-                  ln = ln.replace(NEW, OLD)
-                  lines[i] = ln
-          web = "".join(lines)
-          print("web logo revertida paths:", n_path, "viewBox:", n_vb)
-          assert n_path >= 9 and NEW not in web and OLD in web
-          assert "data-noesis-error" in web
-          p.write_text(web, encoding="utf-8")
-          # dedup + titulo em www e build_web.py
-          pat = re.compile(r"(function renderNoesisErrorCard\(res, originalPrompt\) \{\n)([ ]*)const card = aiCard\(\);")
-          def repl(m):
-              ind = m.group(2)
-              return (m.group(1) + ind + "thread.querySelectorAll('.ai-card[data-noesis-error]').forEach((el) => el.remove());\n"
-                      + ind + "const card = aiCard();\n" + ind + "card.dataset.noesisError = '1';")
-          for fp in ["android/app/src/main/assets/www/index.html", "scripts/build_web.py"]:
-              p = pathlib.Path(fp); s = p.read_text(encoding="utf-8")
-              if "data-noesis-error" not in s:
-                  s2, n = pat.subn(repl, s, count=1)
-                  print(fp, "dedup inserida:", n)
-                  assert n == 1, fp
-                  s = s2
-              c = s.count("noos indispon\u00edvel agora")
-              s = s.replace("noos indispon\u00edvel agora", "N\u00e3o consegui responder agora")
-              print(fp, "titulo trocado:", c)
-              assert "data-noesis-error" in s
-              p.write_text(s, encoding="utf-8")
-          www = pathlib.Path("android/app/src/main/assets/www/index.html").read_text(encoding="utf-8")
-          print("www logo antiga:", www.count(OLD), "logo nova:", www.count(NEW))
-          assert NEW not in www and OLD in www
-          # modelo invalido restante
-          for fp in ["functions/src/index.ts", ".env.example"]:
-              p = pathlib.Path(fp); s = p.read_text(encoding="utf-8")
-              c = s.count("gemini-4-hydrogen")
-              s = s.replace("gemini-4-hydrogen", "gemini-2.5-flash")
-              print(fp, "modelo corrigido:", c)
-              assert "gemini-4-hydrogen" not in s
-              p.write_text(s, encoding="utf-8")
-          print("OK")
+          import pathlib
+          bg = pathlib.Path("android/app/src/main/res/drawable/ic_launcher_background.xml")
+          s = bg.read_text(encoding="utf-8")
+          assert "#051334" in s
+          bg.write_text(s.replace("#051334", "#000000"), encoding="utf-8")
+          fg = pathlib.Path("android/app/src/main/res/drawable/ic_launcher_foreground.xml")
+          fg.write_text('''<?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="512"
+              android:viewportHeight="512">
+              <group
+                  android:name="v"
+                  android:scaleX="0.78"
+                  android:scaleY="0.78"
+                  android:pivotX="256"
+                  android:pivotY="256">
+                  <path
+                      android:fillColor="#FFFFFF"
+                      android:pathData="M 64 209 L 173 209 L 201 356 L 328 129 L 296 109 L 431 58 L 448 201 L 408 182 L 229 454 L 143 454 Z" />
+              </group>
+          </vector>
+          ''', encoding="utf-8")
+          print("icone aplicado: fundo preto, V-seta branco")
           PY
       - name: Commit
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add web/index.html android/app/src/main/assets/www/index.html scripts/build_web.py functions/src/index.ts .env.example
+          git add android/app/src/main/res/drawable/ic_launcher_background.xml android/app/src/main/res/drawable/ic_launcher_foreground.xml
+          git rm -q .github/workflows/fix-noos-temp.yml
           git diff --cached --stat
-          if git diff --cached --quiet; then echo "sem mudancas"; exit 0; fi
-          git commit -m "fix(noos): modelo valido, erro sem duplicar e logo antiga"
+          git commit -m "feat(icon): quadrado preto com V-seta branco"
           git push
