@@ -10,7 +10,7 @@
     "Extended env(safe-area-inset-*) rules with native Android --native-sa* CSS vars",
     "Added discreet debug-only version marker #authDebugVersion alongside #authSkipTestBtn (both removed in release)",
     "Guarded unbundled optional assets/exgif, assets/exthumb, assets/ex3d folders to prevent 404/CDN calls offline",
-    "Injected virtius-bridge.js and wired Firebase Auth, Google Credential Manager, Firestore, Storage, Health Connect, and online-only NOESIS (1/24h)"
+    "Injected virtius-bridge.js unified Spark API (Auth, Google Credential Manager, Firestore, App Check, Health Connect, and online-only noos 3/day in local timezone)"
   ],
   "extractedImages": [
     {
@@ -49,7 +49,7 @@
     "images": 287,
     "gifs": 0
   },
-  "totalBytes": 20889027,
+  "totalBytes": 20917276,
   "parityWebAndroidVerified": true,
   "files": [
     {
@@ -1579,13 +1579,13 @@
     },
     {
       "path": "index.html",
-      "bytes": 2052006,
-      "sha256": "f283be90cae1ae90f9495d93b727e1df3b1bd19605baa99fa627fb438aef211e"
+      "bytes": 2052120,
+      "sha256": "9655a72874ae59172e8c63d8965299d9c84e4cd6b5a81d942efb05f74a615b81"
     },
     {
       "path": "virtius-bridge.js",
-      "bytes": 10003,
-      "sha256": "6505251138b76ebb1b4a5ab972e2d565cca601ae6bb8c13b4a7cff8bf38703c3"
+      "bytes": 38138,
+      "sha256": "5623a03307dc7ac97739038d9867b42e57d5c4cdbad1fa023ab5181191649334"
     }
   ]
 }

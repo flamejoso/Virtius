@@ -45,8 +45,8 @@ android {
         applicationId = "com.virtius.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "2.0.3"
+        versionCode = 7
+        versionName = "2.0.4"
 
         buildConfigField("boolean", "HAS_GOOGLE_SERVICES", hasGoogleServices.toString())
         buildConfigField("String", "GIT_COMMIT_SHORT", "\"${resolveGitCommitShort()}\"")

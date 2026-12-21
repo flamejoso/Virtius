@@ -13,7 +13,7 @@
    * App Check e IA noos (Firebase AI Logic, 3 avaliações/dia no fuso local do usuário).
    */
 
-  const DEFAULT_APP_VERSION = '2.0.3-test';
+  const DEFAULT_APP_VERSION = '2.0.4-test';
   const DEFAULT_NOOS_MODEL = 'gemini-3.5-flash-lite';
   const DAILY_EVALUATION_LIMIT = 3;
   const FIREBASE_WEB_SDK_VERSION = '11.9.1';
@@ -744,7 +744,10 @@
     });
   }
 
+  window.__virtiusDeleteAccountModal = showDeleteAccountConfirm;
+
   function injectDeleteAccountButton() {
+    if (document.getElementById('deleteAccountProfileBtn')) return;
     const logoutBtn = document.getElementById('logoutBtn');
     if (!logoutBtn || document.getElementById('deleteAccountBtn')) return;
     const btn = document.createElement('button');
@@ -765,7 +768,7 @@
   let injectTries = 0;
   const injectTimer = setInterval(() => {
     injectDeleteAccountButton();
-    if (document.getElementById('deleteAccountBtn') || ++injectTries > 20) {
+    if (document.getElementById('deleteAccountProfileBtn') || document.getElementById('deleteAccountBtn') || ++injectTries > 20) {
       clearInterval(injectTimer);
     }
   }, 500);
