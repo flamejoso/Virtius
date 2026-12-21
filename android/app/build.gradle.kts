@@ -16,10 +16,7 @@ val localProps = Properties().apply {
 }
 
 fun propOrEnv(key: String, default: String = ""): String {
-    return (findProperty(key) as String?)
-        ?: localProps.getProperty(key)
-        ?: System.getenv(key)
-        ?: default
+    return listOf(findProperty(key) as String?, localProps.getProperty(key), System.getenv(key)).firstOrNull { !it.isNullOrBlank() }?.trim() ?: default
 }
 
 fun resolveGitCommitShort(): String {
