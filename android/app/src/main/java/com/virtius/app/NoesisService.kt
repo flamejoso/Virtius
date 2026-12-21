@@ -130,7 +130,7 @@ class NoesisService(private val context: Context) {
             }
             val dataMap = result.getData() as? Map<*, *>
                 ?: return JSONObject().put("ok", false).put("code", "UNAVAILABLE")
-                    .put("error", "Resposta vazia do servidor da NOESIS.")
+                    .put("error", "Resposta vazia do servidor da noos.")
             val out = anyToJson(dataMap) as? JSONObject
                 ?: JSONObject().put("ok", false).put("error", "Resposta inválida do servidor.")
             if (!out.has("ok")) out.put("ok", true)
@@ -151,7 +151,7 @@ class NoesisService(private val context: Context) {
                 else -> JSONObject().apply {
                     put("ok", false)
                     put("code", "UNAVAILABLE")
-                    put("error", "Não foi possível conectar ao servidor da NOESIS agora. Tente novamente em instantes.")
+                    put("error", "Não foi possível conectar ao servidor da noos agora. Tente novamente em instantes.")
                 }
             }
         }
@@ -271,7 +271,7 @@ class NoesisService(private val context: Context) {
             parsed.put("model", modelName)
             if (isEvaluation) {
                 try {
-                    quotaRef.set(mapOf("lastUsedAt" to System.currentTimeMillis(), "count" to currentCount + 1, "updatedAt" to FieldValue.serverTimestamp()), SetOptions.merge()).await()
+                    quotaRef.set(mapOf("lastUsedAt" to System.currentTimeMillis(), "count" to currentCount + 1, "updatedAt" to FieldValue.serverTimestamp()), com.google.firebase.firestore.SetOptions.merge()).await()
                     parsed.put("quotaMessage", "Avaliação de hoje registrada (limite: 1 avaliação a cada 24h).")
                 } catch (e: Exception) {
                     parsed.put("quotaMessage", "Avaliação concluída.")
