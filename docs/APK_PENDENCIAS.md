@@ -1,8 +1,8 @@
 # APK — pendências exatas (mídia, keystore, testes)
 
-## 1. GIFs/miniaturas dos exercícios — arquivos faltando no repo
+## 1. GIFs/miniaturas dos exercícios — enviados (142+142)
 
-Verificado em 2026-12-20: não existem `web/assets/exgif/` nem `web/assets/exthumb/` (só `fonts/` e `img/`), nem em `android/app/src/main/assets/www/assets/`. O `asset-manifest.json` registra `exgifCount: 0` e `exthumbCount: 0`. Por isso o APK sai com 0 GIFs — não é só o HTML exportado.
+Atualizado em 2026-12-21: mídia enviada para `web/assets/exgif/` e `web/assets/exthumb/` (142 `.webp` cada, extraídos de `virtius-exercise-media.zip` pelo workflow Extract exercise media; zip removido do repo). Histórico em 2026-12-20: não existiam `web/assets/exgif/` nem `web/assets/exthumb/` (só `fonts/` e `img/`), nem em `android/app/src/main/assets/www/assets/`. O `asset-manifest.json` registra `exgifCount: 0` e `exthumbCount: 0`. Por isso o APK sai com 0 GIFs — não é só o HTML exportado.
 
 O que falta enviar (142 + 142, da simulação):
 
