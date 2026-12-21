@@ -1,0 +1,17 @@
+# Extrai web/assets/virtius-exercise-media.zip (exgif/ + exthumb/, 142 .webp cada)
+# para web/assets/exgif/ e web/assets/exthumb/, remove o zip e commita na main.
+# JSON valido e YAML valido; o formato evita erro de indentacao no editor web.
+{
+"name": "Extract exercise media",
+"on": {"workflow_dispatch": {}},
+"permissions": {"contents": "write"},
+"jobs": {
+"extract": {
+"runs-on": "ubuntu-latest",
+"steps": [
+{"uses": "actions/checkout@v4"},
+{"name": "Extract exgif/exthumb into web/assets and commit", "run": "set -eu; rm -rf /tmp/media; mkdir -p /tmp/media; unzip -q web/assets/virtius-exercise-media.zip -d /tmp/media; GIFDIR=$(find /tmp/media -type d -name exgif | head -n 1); THUMBDIR=$(find /tmp/media -type d -name exthumb | head -n 1); test -n \"$GIFDIR\"; test -n \"$THUMBDIR\"; echo \"exgif no zip: $(find \"$GIFDIR\" -maxdepth 1 -name '*.webp' | wc -l | tr -d ' ')\"; echo \"exthumb no zip: $(find \"$THUMBDIR\" -maxdepth 1 -name '*.webp' | wc -l | tr -d ' ')\"; test \"$(find \"$GIFDIR\" -maxdepth 1 -name '*.webp' | wc -l | tr -d ' ')\" = \"142\"; test \"$(find \"$THUMBDIR\" -maxdepth 1 -name '*.webp' | wc -l | tr -d ' ')\" = \"142\"; mkdir -p web/assets/exgif web/assets/exthumb; cp \"$GIFDIR\"/*.webp web/assets/exgif/; cp \"$THUMBDIR\"/*.webp web/assets/exthumb/; rm web/assets/virtius-exercise-media.zip; git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'; git add web/assets/exgif web/assets/exthumb web/assets/virtius-exercise-media.zip; git commit -m 'feat(media): adiciona 142 exgif e 142 exthumb em web/assets'; git push"}
+]
+}
+}
+}
