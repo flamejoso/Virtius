@@ -183,7 +183,7 @@ class NoesisService(private val context: Context) {
         val isEvaluation = isEvaluationPrompt(prompt)
 
         // 1. Chat livre (ex.: "oi") nao gasta a avaliacao; trava de 24h so para avaliacao/plano
-        val quotaSnap = try {
+        val quotaSnap = if (!isEvaluation) null else try {
             quotaRef.get().await()
         } catch (e: Exception) {
             return JSONObject().apply {
@@ -192,8 +192,8 @@ class NoesisService(private val context: Context) {
                 put("error", "Não consegui verificar seu limite diário no Firestore. Verifique a conexão e as regras.")
             }
         }
-        val currentCount = quotaSnap.getLong("count") ?: 0L
-        if (quotaSnap.exists()) {
+        val currentCount = quotaSnap?.getLong("count") ?: 0L
+        if (quotaSnap != null && quotaSnap.exists()) {
             val lastMs = quotaSnap.getTimestamp("lastUsedAt")?.toDate()?.time ?: 0L
             val elapsed = System.currentTimeMillis() - lastMs
             if (isEvaluation && elapsed < COOLDOWN_MS) {
