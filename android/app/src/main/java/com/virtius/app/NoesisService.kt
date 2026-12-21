@@ -109,7 +109,7 @@ class NoesisService(private val context: Context) {
 
         val rc = FirebaseRemoteConfig.getInstance()
         val backendMode = rc.getString("noesis_backend").ifBlank { BuildConfig.NOESIS_BACKEND_MODE }.ifBlank { "ai_logic" }
-        val modelName = rc.getString("noesis_model").ifBlank { BuildConfig.NOESIS_DEFAULT_MODEL }.ifBlank { "gemini-2.5-flash" }
+        val modelName = rc.getString("noesis_model").ifBlank { BuildConfig.NOESIS_DEFAULT_MODEL }.ifBlank { "gemini-3.5-flash-lite" }
 
         return if (backendMode.equals("cloud_function", ignoreCase = true)) {
             callCloudFunction(prompt, contextJson)
