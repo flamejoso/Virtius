@@ -691,7 +691,9 @@ def main() -> None:
         };
       }
       function renderNoesisErrorCard(res, originalPrompt) {
+        thread.querySelectorAll('.ai-card[data-noesis-error]').forEach((el) => el.remove());
         const card = aiCard();
+        card.dataset.noesisError = '1';
         const code = (res && res.code) || 'UNAVAILABLE';
         if (code === 'QUOTA_24H') {
           aiHead(card, 'Avaliação de hoje já usada', 'Limite: 1 avaliação da noos a cada 24h');
@@ -708,7 +710,7 @@ def main() -> None:
           const actions = aiActions(card);
           actions.appendChild(aiAction('Ir para o login', true, () => { closeModal(); showAuthLogin(); }));
         } else {
-          aiHead(card, 'noos indisponível agora', 'Não fingimos resposta sem a IA online');
+          aiHead(card, 'Não consegui responder agora', 'Não fingimos resposta sem a IA online');
           card.appendChild(aiEl('div', 'ai-note',
             (res && res.error) || 'Não consegui falar com a noos online. Confira sua internet ou a configuração do Firebase e tente de novo.'));
           const actions = aiActions(card);
