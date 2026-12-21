@@ -31,6 +31,8 @@ class NoesisService(private val context: Context) {
     companion object {
         private const val COOLDOWN_MS = 24L * 60L * 60L * 1000L
         private const val REQUEST_TIMEOUT_MS = 35_000L
+        // Migracao 2026-12-21: carimbo anterior a correcao e ignorado (so o carimbo).
+        private const val QUOTA_RESET_CUTOFF_MS = 1797824400000L
     }
 
     private fun isOnline(): Boolean {
@@ -67,7 +69,7 @@ class NoesisService(private val context: Context) {
             } else {
                 val ts = snap.getTimestamp("lastUsedAt")?.toDate()?.time ?: 0L
                 val elapsed = System.currentTimeMillis() - ts
-                if (elapsed >= COOLDOWN_MS) {
+                if (ts < QUOTA_RESET_CUTOFF_MS || elapsed >= COOLDOWN_MS) {
                     JSONObject().put("ok", true).put("available", true).put("lastUsedAtMs", ts)
                 } else {
                     JSONObject().apply {
@@ -196,7 +198,7 @@ class NoesisService(private val context: Context) {
         if (quotaSnap != null && quotaSnap.exists()) {
             val lastMs = quotaSnap.getTimestamp("lastUsedAt")?.toDate()?.time ?: 0L
             val elapsed = System.currentTimeMillis() - lastMs
-            if (isEvaluation && elapsed < COOLDOWN_MS) {
+            if (isEvaluation && lastMs >= QUOTA_RESET_CUTOFF_MS && elapsed < COOLDOWN_MS) {
                 return JSONObject().apply {
                     put("ok", false)
                     put("code", "QUOTA_24H")
@@ -271,7 +273,7 @@ class NoesisService(private val context: Context) {
             parsed.put("model", modelName)
             if (isEvaluation) {
                 try {
-                    quotaRef.set(mapOf("lastUsedAt" to FieldValue.serverTimestamp(), "count" to currentCount + 1, "updatedAt" to FieldValue.serverTimestamp()), com.google.firebase.firestore.SetOptions.merge()).await()
+                    quotaRef.set(mapOf("lastUsedAt" to FieldValue.serverTimestamp(), "count" to currentCount + 1, "lastModel" to modelName)).await()
                     parsed.put("quotaMessage", "Avaliação de hoje registrada (limite: 1 avaliação a cada 24h).")
                 } catch (e: Exception) {
                     parsed.put("quotaMessage", "Avaliação concluída.")
@@ -285,10 +287,11 @@ class NoesisService(private val context: Context) {
                     "App Check recusou a requisição. Confira o token de debug ou SHA no console do Firebase."
                 detail.contains("PERMISSION_DENIED", true) ->
                     "Firebase AI Logic não está ativado neste projeto Firebase. Ative em AI > Firebase AI Logic."
+                detail.contains("404") || detail.contains("NOT_FOUND", true) -> "Modelo de IA não encontrado (" + modelName + "). Detalhe: " + detail.take(180)
                 detail.contains("429") || detail.contains("quota", true) ->
                     "Limite temporário da API Gemini atingido. Tente novamente mais tarde."
                 else ->
-                    "A noos está indisponível agora. Confira sua conexão e tente de novo."
+                    "A noos está indisponível agora (modelo " + modelName + "). Detalhe: " + detail.take(180)
             }
             JSONObject().apply {
                 put("ok", false)
