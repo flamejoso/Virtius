@@ -2,14 +2,16 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="1280"
-    android:viewportHeight="1280">
-    <!-- Exact VIRTIUS iconmark SVG centered inside adaptive icon safe zone -->
+    android:viewportWidth="512"
+    android:viewportHeight="512">
     <group
-        android:translateX="270"
-        android:translateY="259">
+        android:name="v"
+        android:scaleX="0.78"
+        android:scaleY="0.78"
+        android:pivotX="256"
+        android:pivotY="256">
         <path
             android:fillColor="#FFFFFF"
-            android:pathData="M 704,2 L 445,100 L 507,139 L 267,570 L 213,292 L 3,291 L 153,758 L 319,758 L 666,239 L 736,276 Z" />
+            android:pathData="M 64 209 L 173 209 L 201 356 L 328 129 L 296 109 L 431 58 L 448 201 L 408 182 L 229 454 L 143 454 Z" />
     </group>
 </vector>
