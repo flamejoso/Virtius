@@ -65,7 +65,7 @@ jobs:
         working-directory: android
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
-          NOESIS_MODEL: ${{ vars.NOESIS_MODEL || 'gemini-2.5-flash' }}
+          NOESIS_MODEL: ${{ vars.NOESIS_MODEL || 'gemini-3.5-flash-lite' }}
           NOESIS_BACKEND: ${{ vars.NOESIS_BACKEND || 'ai_logic' }}
           NOESIS_FUNCTION_REGION: ${{ vars.NOESIS_FUNCTION_REGION || 'southamerica-east1' }}
         run: |
@@ -78,14 +78,14 @@ jobs:
           APK_HTML_SHA=$(unzip -p android/app/build/outputs/apk/debug/app-debug.apk assets/www/index.html | sha256sum | awk '{print $1}')
           echo "web/index.html SHA-256: $WEB_SHA"
           echo "APK index.html SHA-256: $APK_HTML_SHA"
-          test "$WEB_SHA" = "$APK_HTML_SHA"; echo "exgif no APK: $(unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -c 'assets/www/assets/exgif/.*webp' || true) (esperado $EXGIF_COUNT)"; echo "exthumb no APK: $(unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -c 'assets/www/assets/exthumb/.*webp' || true) (esperado $EXTHUMB_COUNT)"; test "$(unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -c 'assets/www/assets/exgif/.*webp' || true)" = "$EXGIF_COUNT"; test "$(unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -c 'assets/www/assets/exthumb/.*webp' || true)" = "$EXTHUMB_COUNT"; unzip -p android/app/build/outputs/apk/debug/app-debug.apk 'classes*.dex' | grep -a -q 'gemini-2.5-flash' && echo "modelo embutido no APK: gemini-2.5-flash"; for s in $ANDROID_HOME/build-tools/*/apksigner; do "$s" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | grep -E 'SHA-1|SHA-256'; break; done || true
+          test "$WEB_SHA" = "$APK_HTML_SHA"; echo "exgif no APK: $(unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -c 'assets/www/assets/exgif/.*webp' || true) (esperado $EXGIF_COUNT)"; echo "exthumb no APK: $(unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -c 'assets/www/assets/exthumb/.*webp' || true) (esperado $EXTHUMB_COUNT)"; test "$(unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -c 'assets/www/assets/exgif/.*webp' || true)" = "$EXGIF_COUNT"; test "$(unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -c 'assets/www/assets/exthumb/.*webp' || true)" = "$EXTHUMB_COUNT"; unzip -p android/app/build/outputs/apk/debug/app-debug.apk 'classes*.dex' | grep -a -q 'gemini-3.5-flash-lite' && echo "modelo embutido no APK: gemini-3.5-flash-lite"; for s in $ANDROID_HOME/build-tools/*/apksigner; do "$s" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | grep -E 'SHA-1|SHA-256'; break; done || true
 
       - name: Build Release APK (production — hides "Pular login e testar")
         if: env.HAS_KEYSTORE == 'true'
         working-directory: android
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
-          NOESIS_MODEL: ${{ vars.NOESIS_MODEL || 'gemini-2.5-flash' }}
+          NOESIS_MODEL: ${{ vars.NOESIS_MODEL || 'gemini-3.5-flash-lite' }}
           NOESIS_BACKEND: ${{ vars.NOESIS_BACKEND || 'ai_logic' }}
           NOESIS_FUNCTION_REGION: ${{ vars.NOESIS_FUNCTION_REGION || 'southamerica-east1' }}
           VIRTIUS_KEYSTORE_PATH: release.keystore
