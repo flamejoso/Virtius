@@ -281,9 +281,7 @@ class NoesisService(private val context: Context) {
             }
             parsed
         } catch (e: Exception) {
-            val detail = e.message.orEmpty(); val shortDetail = if (detail.contains("400") || detail.contains("JsonDecoding", true) || detail.contains("Unexpected JSON", true)) "o servidor de IA recusou a requisição (erro 400)" else detail.replace(Regex("<[^>]*>"), " ").split(" ", "
-", "	", "
-").filter { it.isNotBlank() }.joinToString(" ").take(140)
+            val detail = e.message.orEmpty(); val shortDetail = if (detail.contains("400") || detail.contains("JsonDecoding", true) || detail.contains("Unexpected JSON", true)) "o servidor de IA recusou a requisição (erro 400)" else detail.replace(Regex("<[^>]*>"), " ").split(" ").filter { it.isNotBlank() }.joinToString(" ").take(140)
             val friendly = when {
                 detail.contains("App Check", true) || detail.contains("403") ->
                     "App Check recusou a requisição. Confira o token de debug ou SHA no console do Firebase."
