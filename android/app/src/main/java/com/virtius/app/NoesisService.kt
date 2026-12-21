@@ -108,8 +108,8 @@ class NoesisService(private val context: Context) {
             }
 
         val rc = FirebaseRemoteConfig.getInstance()
-        val backendMode = rc.getString("noesis_backend").ifBlank { BuildConfig.NOESIS_BACKEND_MODE }
-        val modelName = rc.getString("noesis_model").ifBlank { BuildConfig.NOESIS_DEFAULT_MODEL }
+        val backendMode = rc.getString("noesis_backend").ifBlank { BuildConfig.NOESIS_BACKEND_MODE }.ifBlank { "ai_logic" }
+        val modelName = rc.getString("noesis_model").ifBlank { BuildConfig.NOESIS_DEFAULT_MODEL }.ifBlank { "gemini-2.5-flash" }
 
         return if (backendMode.equals("cloud_function", ignoreCase = true)) {
             callCloudFunction(prompt, contextJson)
@@ -281,17 +281,19 @@ class NoesisService(private val context: Context) {
             }
             parsed
         } catch (e: Exception) {
-            val detail = e.message.orEmpty()
+            val detail = e.message.orEmpty(); val shortDetail = if (detail.contains("400") || detail.contains("JsonDecoding", true) || detail.contains("Unexpected JSON", true)) "o servidor de IA recusou a requisição (erro 400)" else detail.replace(Regex("<[^>]*>"), " ").split(" ", "
+", "	", "
+").filter { it.isNotBlank() }.joinToString(" ").take(140)
             val friendly = when {
                 detail.contains("App Check", true) || detail.contains("403") ->
                     "App Check recusou a requisição. Confira o token de debug ou SHA no console do Firebase."
                 detail.contains("PERMISSION_DENIED", true) ->
                     "Firebase AI Logic não está ativado neste projeto Firebase. Ative em AI > Firebase AI Logic."
-                detail.contains("404") || detail.contains("NOT_FOUND", true) -> "Modelo de IA não encontrado (" + modelName + "). Detalhe: " + detail.take(180)
+                detail.contains("404") || detail.contains("NOT_FOUND", true) -> "Modelo de IA não encontrado (" + modelName + "). Detalhe: " + shortDetail.ifBlank { e.javaClass.simpleName }
                 detail.contains("429") || detail.contains("quota", true) ->
                     "Limite temporário da API Gemini atingido. Tente novamente mais tarde."
                 else ->
-                    "A noos está indisponível agora (modelo " + modelName + "). Detalhe: " + detail.take(180)
+                    "A noos está indisponível agora (modelo " + modelName + "). Detalhe: " + shortDetail.ifBlank { e.javaClass.simpleName }
             }
             JSONObject().apply {
                 put("ok", false)
