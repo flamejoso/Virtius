@@ -66,7 +66,7 @@
       isNativeAndroid: false,
       firebaseConfigured: false,
       googleSignInConfigured: false,
-      appVersion: '2.0.1-test',
+      appVersion: '2.0.2-test',
       gitCommit: 'local',
       buildType: 'web'
     };
@@ -205,7 +205,10 @@
     });
   }
 
+  window.__virtiusDeleteAccountModal = showDeleteAccountConfirm;
+
   function injectDeleteAccountButton() {
+    if (document.getElementById('deleteAccountProfileBtn')) return;
     const logoutBtn = document.getElementById('logoutBtn');
     if (!logoutBtn || document.getElementById('deleteAccountBtn')) return;
     const btn = document.createElement('button');
@@ -226,7 +229,7 @@
   let injectTries = 0;
   const injectTimer = setInterval(() => {
     injectDeleteAccountButton();
-    if (document.getElementById('deleteAccountBtn') || ++injectTries > 20) {
+    if (document.getElementById('deleteAccountProfileBtn') || document.getElementById('deleteAccountBtn') || ++injectTries > 20) {
       clearInterval(injectTimer);
     }
   }, 500);

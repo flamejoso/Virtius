@@ -15,10 +15,10 @@ import shutil
 
 DEFAULT_SRC = Path(
     "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/"
-    "503aae5a-d8ce-4e4c-8991-34b50ccd5e84/scratch/virtius-html-src/virtius-simulacao-2.html"
+    "503aae5a-d8ce-4e4c-8991-34b50ccd5e84/scratch/virtius-html-v202/virtius-simulacao-2.html"
 )
-EXPECTED_SRC_BYTES = 2973139
-EXPECTED_SRC_SHA256 = "ba62e559834a022e9adaf4b7fc8d81b4baa783f18d3bfdf094604183c266b025"
+EXPECTED_SRC_BYTES = 3216459
+EXPECTED_SRC_SHA256 = "49198264183bfabad57c93641756aae8495b89860035fc9dbf78f6a8ccc84098"
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB_DIR = ROOT / "web"
@@ -598,29 +598,7 @@ def main() -> None:
         "native-export-plan-file",
     )
 
-    # 8. Avatar upload/delete sync to Firebase Storage
-    html = replace_once(
-        html,
-        """            setAvatar(canvas.toDataURL('image/jpeg', 0.85));
-            document.getElementById('avatarNote').textContent = 'Foto atualizada.';""",
-        """            const jpegUrl = canvas.toDataURL('image/jpeg', 0.85);
-            setAvatar(jpegUrl);
-            document.getElementById('avatarNote').textContent = 'Foto atualizada.';
-            if (typeof syncAvatarToCloud === 'function') syncAvatarToCloud(jpegUrl);""",
-        "avatar-upload-hook",
-    )
-
-    html = replace_once(
-        html,
-        """            setAvatar(null);
-            document.getElementById('avatarNote').textContent = 'Foto removida.';""",
-        """            setAvatar(null);
-            document.getElementById('avatarNote').textContent = 'Foto removida.';
-            if (typeof deleteAvatarFromCloud === 'function') deleteAvatarFromCloud();""",
-        "avatar-remove-hook",
-    )
-
-    # 9. Real online NOESIS (noos) AI in ask(q) — honest error, 1/24h lock, no fake AI
+    # 8. Real online NOESIS (noos) AI in ask(q) — honest error, 1/24h lock, no fake AI
     html = replace_once(
         html,
         """      function ask(q) {
@@ -645,8 +623,15 @@ def main() -> None:
         thread.scrollTop = thread.scrollHeight;
         setTimeout(() => {
           typing.remove();
-          if (noesisFreeChat && !q.trim().startsWith('/')) freeReply(q);
-          else replyCard(noesisCommandQuery(q) || q);
+          const cmdQ = noesisCommandQuery(q);
+          const canon = noosCanonicalQuery(cmdQ || q);
+          const talk = !cmdQ ? noosTalkIntent(q) : null;
+          const workoutWords = /(treino|plano|carga|semana|trocar|viagem|casa|aquecimento|personalizar|criar|exercicio|calistenia|academia)/.test(canon);
+          if (canon === 'idiomas da noos') noosBubble(noosLanguagesText(noosAppLangCode()), noosAppLangCode());
+          else if (talk === 'langs') freeReply(q);
+          else if (noesisFreeChat && !cmdQ) freeReply(q);
+          else if (talk && !workoutWords) freeReply(q);
+          else replyCard(canon);
           thread.scrollTop = thread.scrollHeight;
           form.classList.remove('is-loading');
           form.classList.remove('is-ready');
@@ -678,7 +663,7 @@ def main() -> None:
             maxFreeSlots: 3,
             slots: SLOTS.map((s) => ({ id: s.id, title: s.title, kind: s.kind }))
           },
-          principalUnedited: principalUnedited(),
+          principalUnedited: (typeof principalUnedited === 'function' ? principalUnedited() : SLOTS.length === 0),
           currentWorkout: {
             key: currentWorkout,
             title: w.title,
@@ -815,65 +800,20 @@ def main() -> None:
         "noesis-online-ask",
     )
 
-    # 10. Real Firebase Auth, Google Credential Manager, Test-Only Skip Button + Discreet Version Tag, Cloud Sync
-    auth_old = """      // PULAR (teste): janela de certeza antes de entrar sem
+    # 9. Real Firebase Auth, Google Credential Manager, Test-Only Skip Button + Discreet Version Tag, Cloud Sync
+    #    Split cleanly around the 21/12 Terms & Privacy checkbox block so its markup/logic stays 100% untouched.
+    auth_skip_old = """      // PULAR (teste): janela de certeza antes de entrar sem
       // configurar — remover junto do botão
       document.getElementById('authSkipTestBtn').addEventListener('click', () => {
+        // Pular também só depois de marcar o concordo (21/12).
+        if (!requireTermsConsent()) return;
         openConfirm('Pular por enquanto?',
-          'Sem configurar, a noos e as funções personalizadas ficam limitadas. Você pode configurar depois no Perfil.',
+          'Você pode configurar depois em Configurações › Dados pessoais.',
           'Pular mesmo assim', () => enterApp('guest'), 'Configurar agora');
         document.getElementById('endConfirm').classList.add('is-skip');
-      });
-      // Notificações: atalho pras configurações de alerta
-      document.getElementById('inboxSettingsBtn').addEventListener('click', () => {
-        document.getElementById('settingsBtn').click();
-      });
-        // Entrar com e-mail: abre os campos no lugar, o V encolhe
-      document.getElementById('authEmailBtn').addEventListener('click', () => {
-        const box = document.getElementById('authEmailBox');
-        const btn = document.getElementById('authEmailBtn');
-        box.hidden = false;
-        btn.hidden = true;
-        btn.setAttribute('aria-expanded', 'true');
-        authLoginCard.classList.add('is-email');
-        document.getElementById('authLoginEmail').focus({ preventScroll: true });
-        setTimeout(() => box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60);
-      });
-      // Google vai direto pro OAuth (no app real, a tela do
-      // sistema); na simulação entra direto, sem tela de
-      // escolher conta no meio.
-      document.getElementById('authGoogleBtn').addEventListener('click', enterApp);
-      document.getElementById('authLoginForm').addEventListener('submit', (e) => {
-        e.preventDefault();
-        const email = document.getElementById('authLoginEmail');
-        const pass = document.getElementById('authLoginPassword');
-        email.classList.toggle('is-invalid', !validEmail(email.value));
-        pass.classList.toggle('is-invalid', pass.value.length < 6);
-        if (!validEmail(email.value)) { authError('authLoginError', 'Digite um e-mail válido.'); email.focus(); return; }
-        if (pass.value.length < 6) { authError('authLoginError', 'A senha deve ter pelo menos 6 caracteres.'); pass.focus(); return; }
-        authError('authLoginError', '');
-        enterApp();
-      });
-      document.getElementById('authForgotBtn').addEventListener('click', () => {
-        const email = document.getElementById('authLoginEmail');
-        const note = document.getElementById('authLoginNote');
-        if (!validEmail(email.value)) {
-          authError('authLoginError', 'Digite seu e-mail para recuperar a senha.');
-          note.hidden = true;
-          email.focus();
-          return;
-        }
-        authError('authLoginError', '');
-        note.textContent = 'Enviamos um link de recuperação para ' + email.value.trim() + '.';
-        note.hidden = false;
-      });
-      document.getElementById('logoutBtn').addEventListener('click', () => {
-        closeModal();
-        showAuthLogin();
       });"""
 
-    auth_new = """      var activeAuthUser = null;
-      var pendingAvatarDataUrl = null;
+    auth_skip_new = """      var activeAuthUser = null;
       var cloudSyncTimers = {};
 
       function collectProfilePayload(onboardingDone) {
@@ -931,25 +871,6 @@ def main() -> None:
         }, 600);
       }
 
-      async function syncAvatarToCloud(jpegDataUrl) {
-        pendingAvatarDataUrl = jpegDataUrl;
-        if (!activeAuthUser || !window.VirtiusBackend || !window.VirtiusBackend.isNative()) return;
-        const res = await window.VirtiusBackend.uploadAvatar(jpegDataUrl);
-        if (res && res.ok && res.avatarUrl) {
-          activeAuthUser.photoUrl = res.avatarUrl;
-          document.getElementById('avatarNote').textContent = 'Foto salva na sua conta.';
-          scheduleCloudSync('profile');
-        }
-      }
-
-      async function deleteAvatarFromCloud() {
-        pendingAvatarDataUrl = null;
-        if (!activeAuthUser || !window.VirtiusBackend || !window.VirtiusBackend.isNative()) return;
-        await window.VirtiusBackend.deleteAvatar();
-        activeAuthUser.photoUrl = null;
-        scheduleCloudSync('profile');
-      }
-
       function applyCloudBundle(bundle) {
         if (!bundle || !bundle.ok) return;
         const p = bundle.profile;
@@ -983,10 +904,7 @@ def main() -> None:
           if (typeof p.goalWeightKg === 'number') goalWeightKg = p.goalWeightKg;
           if (typeof p.heightCm === 'number') heightCm = Math.round(p.heightCm);
           if (p.level && HOME_PATTERNS[p.level]) { npLevel = p.level; npCustom.level = p.level; }
-          if (p.avatarUrl) {
-            if (activeAuthUser) activeAuthUser.photoUrl = p.avatarUrl;
-            renderAvatar(p.avatarUrl);
-          }
+          if (p.avatarUrl && activeAuthUser) activeAuthUser.photoUrl = p.avatarUrl;
           if (p.uiPrefs && typeof p.uiPrefs === 'object') {
             Object.keys(uiPrefs.widgets).forEach((k) => {
               if (typeof p.uiPrefs[k] === 'boolean') uiPrefs.widgets[k] = p.uiPrefs[k];
@@ -1053,38 +971,64 @@ def main() -> None:
         if (gateTesterEl) gateTesterEl.remove();
       } else {
         if (debugVerEl) {
-          const ver = virtiusCfg.appVersion || '2.0.1-test';
+          const ver = virtiusCfg.appVersion || '2.0.2-test';
           const sha = virtiusCfg.gitCommit ? ' • ' + virtiusCfg.gitCommit : '';
           debugVerEl.textContent = 'v' + ver + sha;
           debugVerEl.hidden = false;
         }
         if (skipBtnEl) {
           skipBtnEl.addEventListener('click', () => {
+            if (!requireTermsConsent()) return;
             openConfirm('Pular por enquanto?',
-              'Sem configurar, a noos e as funções personalizadas ficam limitadas. Você pode configurar depois no Perfil.',
+              'Você pode configurar depois em Configurações › Dados pessoais.',
               'Pular mesmo assim', () => enterApp('guest'), 'Configurar agora');
             document.getElementById('endConfirm').classList.add('is-skip');
           });
         }
-      }
-      // Notificações: atalho pras configurações de alerta
-      document.getElementById('inboxSettingsBtn').addEventListener('click', () => {
-        document.getElementById('settingsBtn').click();
+      }"""
+
+    html = replace_once(html, auth_skip_old, auth_skip_new, "auth-skip-and-sync")
+
+    auth_providers_old = """      // Google vai direto pro OAuth (no app real, a tela do
+      // sistema); na simulação entra direto, sem tela de
+      // escolher conta no meio.
+      document.getElementById('authGoogleBtn').addEventListener('click', () => {
+        if (requireTermsConsent()) enterApp();
       });
-      // Entrar com e-mail: abre os campos no lugar, o V encolhe
-      document.getElementById('authEmailBtn').addEventListener('click', () => {
-        const box = document.getElementById('authEmailBox');
-        const btn = document.getElementById('authEmailBtn');
-        box.hidden = false;
-        btn.hidden = true;
-        btn.setAttribute('aria-expanded', 'true');
-        authLoginCard.classList.add('is-email');
-        document.getElementById('authLoginEmail').focus({ preventScroll: true });
-        setTimeout(() => box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60);
+      document.getElementById('authLoginForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const email = document.getElementById('authLoginEmail');
+        const pass = document.getElementById('authLoginPassword');
+        email.classList.toggle('is-invalid', !validEmail(email.value));
+        pass.classList.toggle('is-invalid', pass.value.length < 6);
+        if (!validEmail(email.value)) { authError('authLoginError', 'Digite um e-mail válido.'); email.focus(); return; }
+        if (pass.value.length < 6) { authError('authLoginError', 'A senha deve ter pelo menos 6 caracteres.'); pass.focus(); return; }
+        authError('authLoginError', '');
+        if (!requireTermsConsent()) return;
+        enterApp();
       });
-      // Google vai direto pro OAuth nativo (Credential Manager + Firebase Auth);
+      document.getElementById('authForgotBtn').addEventListener('click', () => {
+        const email = document.getElementById('authLoginEmail');
+        const note = document.getElementById('authLoginNote');
+        if (!validEmail(email.value)) {
+          authError('authLoginError', 'Digite seu e-mail para recuperar a senha.');
+          note.hidden = true;
+          email.focus();
+          return;
+        }
+        authError('authLoginError', '');
+        note.textContent = 'Enviamos um link de recuperação para ' + email.value.trim() + '.';
+        note.hidden = false;
+      });
+      document.getElementById('logoutBtn').addEventListener('click', () => {
+        closeModal();
+        showAuthLogin();
+      });"""
+
+    auth_providers_new = """      // Google vai direto pro OAuth nativo (Credential Manager + Firebase Auth);
       // conta nova cai na personalização, conta existente carrega nuvem e entra.
       document.getElementById('authGoogleBtn').addEventListener('click', async () => {
+        if (!requireTermsConsent()) return;
         authError('authLoginError', '');
         const noteEl = document.getElementById('authLoginNote');
         if (noteEl) noteEl.hidden = true;
@@ -1108,7 +1052,6 @@ def main() -> None:
               enterApp();
             } else {
               if (res.user && res.user.displayName) document.getElementById('authName').value = res.user.displayName;
-              if (res.user && res.user.photoUrl) renderAvatar(res.user.photoUrl);
               openAuthSetup('google');
             }
           } finally {
@@ -1127,6 +1070,7 @@ def main() -> None:
         if (!validEmail(email.value)) { authError('authLoginError', 'Digite um e-mail válido.'); email.focus(); return; }
         if (pass.value.length < 6) { authError('authLoginError', 'A senha deve ter pelo menos 6 caracteres.'); pass.focus(); return; }
         authError('authLoginError', '');
+        if (!requireTermsConsent()) return;
         if (window.VirtiusBackend && window.VirtiusBackend.isNative()) {
           const submitBtn = e.target.querySelector('button[type="submit"]');
           if (submitBtn) submitBtn.disabled = true;
@@ -1187,7 +1131,21 @@ def main() -> None:
         showAuthLogin();
       });"""
 
-    html = replace_once(html, auth_old, auth_new, "auth-handlers")
+    html = replace_once(html, auth_providers_old, auth_providers_new, "auth-providers")
+
+    # 10. Wire native Firebase account deletion into the new 21/12 delete-account flow
+    html = replace_once(
+        html,
+        """      document.getElementById('deleteAccountProfileBtn').addEventListener('click', pedirExcluirConta);""",
+        """      document.getElementById('deleteAccountProfileBtn').addEventListener('click', () => {
+        if (activeAuthUser && window.VirtiusBackend && window.VirtiusBackend.isNative() && typeof window.__virtiusDeleteAccountModal === 'function') {
+          window.__virtiusDeleteAccountModal();
+          return;
+        }
+        pedirExcluirConta();
+      });""",
+        "native-delete-account-hook",
+    )
 
     # 11. Real Firebase account creation + Firestore profile save inside finishAuthSetup
     finish_old = """      function finishAuthSetup() {
@@ -1223,9 +1181,9 @@ def main() -> None:
 
     html = replace_once(html, finish_old, finish_new, "finish-auth-setup-start")
 
-    finish_end_old = """        // Conta nova já cai na IA: o primeiro treino que ela montar
-        // sincroniza no Principal (ainda não editado), sem slot extra.
-        guestMode = false; testerUnlocked = false;
+    finish_end_old = """        // Conta nova já cai na noos: ela cria o primeiro plano,
+        // com o nome do objetivo escolhido no cadastro.
+        AppState.auth.guestMode = false; AppState.auth.testerUnlocked = false;
         syncAuthContinue();
         showScreen('home');
         setDock('noesis');
@@ -1236,16 +1194,13 @@ def main() -> None:
       }"""
 
     finish_end_new = """        if (activeAuthUser && window.VirtiusBackend && window.VirtiusBackend.isNative()) {
-          if (pendingAvatarDataUrl) {
-            await syncAvatarToCloud(pendingAvatarDataUrl);
-          }
           await window.VirtiusBackend.saveProfile(collectProfilePayload(true));
           await window.VirtiusBackend.savePlans(JSON.stringify(snapshotProgress(false)), SLOTS.length);
           await window.VirtiusBackend.saveHealth(collectHealthPayload());
         }
-        // Conta nova já cai na IA: o primeiro treino que ela montar
-        // sincroniza no Principal (ainda não editado), sem slot extra.
-        guestMode = false; testerUnlocked = false;
+        // Conta nova já cai na noos: ela cria o primeiro plano,
+        // com o nome do objetivo escolhido no cadastro.
+        AppState.auth.guestMode = false; AppState.auth.testerUnlocked = false;
         syncAuthContinue();
         showScreen('home');
         setDock('noesis');
@@ -1321,7 +1276,6 @@ def main() -> None:
               enterApp();
             } else {
               if (st.displayName) document.getElementById('authName').value = st.displayName;
-              if (st.photoUrl) renderAvatar(st.photoUrl);
               openAuthSetup(st.provider || 'email');
             }
           } else {

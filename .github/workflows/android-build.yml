@@ -109,21 +109,21 @@ jobs:
             virtius-v2-test-debug.apk.sha256
             virtius-release.apk*
 
-      - name: Publish V2.0.1 Test APK on GitHub Releases (v2.0.1-test — preserves previous releases)
+      - name: Publish V2.0.2 Test APK on GitHub Releases (v2.0.2-test — preserves previous releases)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v2.0.1-test"
+          TAG="v2.0.2-test"
           SHORT_SHA="${GITHUB_SHA:0:7}"
           APK_BYTES=$(stat -c%s virtius-v2-test-debug.apk)
           APK_SHA=$(awk '{print $1}' virtius-v2-test-debug.apk.sha256)
           cat <<EOF > release-notes.md
-          Build V2 corrigida a partir do HTML atual da simulação (versionName \`2.0.1-test\`, versionCode \`4\`, commit \`$SHORT_SHA\`).
+          Nova versão da interface VIRTIUS (versionName \`2.0.2-test\`, versionCode \`5\`, commit \`$SHORT_SHA\`).
 
           - Download direto: toque em **virtius-v2-test-debug.apk** abaixo ($APK_BYTES bytes).
           - SHA-256: \`$APK_SHA\` (também em \`virtius-v2-test-debug.apk.sha256\`).
-          - Fonte verificada: \`virtius-simulacao-2.html\` (2.973.139 bytes, SHA-256 \`ba62e559834a022e9adaf4b7fc8d81b4baa783f18d3bfdf094604183c266b025\`).
-          - Inclui 8 famílias de fontes offline (17 arquivos .woff2 deduplicados), 3 imagens extraídas/deduplicadas (noos-wordmark, dock-noos-logo, muscle-fig), limpeza automática de cache do WebView em upgrades e identificador discreto \`v2.0.1-test • $SHORT_SHA\` somente no debug (removido em release).
+          - Fonte verificada: \`virtius-simulacao-2.html\` (3.216.459 bytes, SHA-256 \`49198264183bfabad57c93641756aae8495b89860035fc9dbf78f6a8ccc84098\`).
+          - Inclui 8 famílias de fontes offline (17 arquivos .woff2 deduplicados), 142 animações de exercício (\`exgif\`) + 142 miniaturas (\`exthumb\`), 3 imagens extraídas/deduplicadas (noos-wordmark, dock-noos-logo, muscle-fig), limpeza automática de cache do WebView em upgrades e identificador discreto \`v2.0.2-test • $SHORT_SHA\` somente no debug (removido em release).
           EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" virtius-v2-test-debug.apk virtius-v2-test-debug.apk.sha256 --clobber
@@ -131,8 +131,9 @@ jobs:
           else
             gh release create "$TAG" virtius-v2-test-debug.apk virtius-v2-test-debug.apk.sha256 \
               --prerelease \
-              --title "VIRTIUS $TAG (APK de teste V2 — HTML atual)" \
+              --title "VIRTIUS $TAG (APK de teste V2 — nova interface)" \
               --notes-file release-notes.md
+            if [ -f virtius-release.apk ]; then gh release upload "$TAG" virtius-release.apk virtius-release.apk.sha256 --clobber; fi
           fi
 
       - name: Upload Release APK artifact
