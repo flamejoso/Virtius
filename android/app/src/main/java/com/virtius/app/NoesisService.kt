@@ -102,7 +102,7 @@ class NoesisService(private val context: Context) {
             ?: return JSONObject().apply {
                 put("ok", false)
                 put("code", "AUTH_REQUIRED")
-                put("error", "Faça login com e-mail ou Google para usar a NOESIS online.")
+                put("error", "Faça login com e-mail ou Google para usar a noos online.")
             }
 
         val rc = FirebaseRemoteConfig.getInstance()
@@ -141,7 +141,7 @@ class NoesisService(private val context: Context) {
                 msg.contains("RESOURCE_EXHAUSTED", true) || msg.contains("24h", true) -> JSONObject().apply {
                     put("ok", false)
                     put("code", "QUOTA_24H")
-                    put("error", msg.ifBlank { "Você já usou sua avaliação da NOESIS nas últimas 24h." })
+                    put("error", msg.ifBlank { "Você já usou sua avaliação da noos nas últimas 24h." })
                 }
                 msg.contains("UNAUTHENTICATED", true) -> JSONObject().apply {
                     put("ok", false)
@@ -157,6 +157,20 @@ class NoesisService(private val context: Context) {
         }
     }
 
+    // Avaliacao/plano gastam a cota de 24h; conversa comum (ex.: "oi") nao.
+
+    private fun isEvaluationPrompt(prompt: String): Boolean {
+
+        val p = prompt.lowercase()
+
+        val keywords = listOf("avalia", "plano", "periodiza", "ficha", "monta", "monte", "gera", "gere", "cria", "crie", "novo treino", "treino novo", "quero um treino", "preciso de um treino", "ajusta", "ajuste", "slot")
+
+        return keywords.any { p.contains(it) }
+
+    }
+
+    
+
     private suspend fun callFirebaseAiLogic(
         uid: String,
         prompt: String,
@@ -166,7 +180,9 @@ class NoesisService(private val context: Context) {
         val db = FirebaseFirestore.getInstance()
         val quotaRef = db.collection("users").document(uid).collection("aiQuota").document("daily")
 
-        // 1. Verifica trava de 24h antes de chamar a IA
+        val isEvaluation = isEvaluationPrompt(prompt)
+
+        // 1. Chat livre (ex.: "oi") nao gasta a avaliacao; trava de 24h so para avaliacao/plano
         val quotaSnap = try {
             quotaRef.get().await()
         } catch (e: Exception) {
@@ -180,33 +196,17 @@ class NoesisService(private val context: Context) {
         if (quotaSnap.exists()) {
             val lastMs = quotaSnap.getTimestamp("lastUsedAt")?.toDate()?.time ?: 0L
             val elapsed = System.currentTimeMillis() - lastMs
-            if (elapsed < COOLDOWN_MS) {
+            if (isEvaluation && elapsed < COOLDOWN_MS) {
                 return JSONObject().apply {
                     put("ok", false)
                     put("code", "QUOTA_24H")
-                    put("error", "Você já usou sua avaliação da NOESIS nas últimas 24h.")
+                    put("error", "Você já usou sua avaliação da noos nas últimas 24h.")
                     put("retryAfterText", formatRemaining(COOLDOWN_MS - elapsed))
                 }
             }
         }
 
-        // 2. Reserva cota no Firestore ANTES da geração (regra server-side impede burlar 24h)
-        try {
-            val quotaUpdate = hashMapOf<String, Any>(
-                "lastUsedAt" to FieldValue.serverTimestamp(),
-                "count" to (currentCount + 1L),
-                "lastModel" to modelName.take(64)
-            )
-            quotaRef.set(quotaUpdate).await()
-        } catch (e: Exception) {
-            return JSONObject().apply {
-                put("ok", false)
-                put("code", "QUOTA_24H")
-                put("error", "Limite de 1 avaliação da NOESIS a cada 24h ativo pelo servidor.")
-            }
-        }
-
-        // 3. Chama Firebase AI Logic (Gemini Developer API protegida por App Check)
+        // 2. Cota so e consumida DEPOIS de resposta com sucesso (ver abaixo); erro/rede nao consome.         // 3. Chama Firebase AI Logic (Gemini Developer API protegida por App Check)
         return try {
             val systemPrompt = """
                 Você é NOESIS, a treinadora de IA do app VIRTIUS. Responda SEMPRE em português do Brasil, de forma direta, acolhedora e segura.
@@ -258,7 +258,7 @@ class NoesisService(private val context: Context) {
                 return JSONObject().apply {
                     put("ok", false)
                     put("code", "UNAVAILABLE")
-                    put("error", "A NOESIS retornou resposta vazia. Tente novamente.")
+                    put("error", "A noos retornou resposta vazia. Tente novamente.")
                 }
             }
             val cleanJson = rawText
@@ -269,7 +269,14 @@ class NoesisService(private val context: Context) {
             val parsed = JSONObject(cleanJson)
             parsed.put("ok", true)
             parsed.put("model", modelName)
-            parsed.put("quotaMessage", "✓ Avaliação de hoje registrada (limite: 1 avaliação a cada 24h).")
+            if (isEvaluation) {
+                try {
+                    quotaRef.set(mapOf("lastUsedAt" to System.currentTimeMillis(), "count" to currentCount + 1, "updatedAt" to FieldValue.serverTimestamp()), SetOptions.merge()).await()
+                    parsed.put("quotaMessage", "Avaliação de hoje registrada (limite: 1 avaliação a cada 24h).")
+                } catch (e: Exception) {
+                    parsed.put("quotaMessage", "Avaliação concluída.")
+                }
+            }
             parsed
         } catch (e: Exception) {
             val detail = e.message.orEmpty()
@@ -281,7 +288,7 @@ class NoesisService(private val context: Context) {
                 detail.contains("429") || detail.contains("quota", true) ->
                     "Limite temporário da API Gemini atingido. Tente novamente mais tarde."
                 else ->
-                    "A NOESIS online não conseguiu responder agora. Confira sua conexão e tente de novo."
+                    "A noos está indisponível agora. Confira sua conexão e tente de novo."
             }
             JSONObject().apply {
                 put("ok", false)
