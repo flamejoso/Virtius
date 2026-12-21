@@ -972,7 +972,7 @@ def main() -> None:
         if (gateTesterEl) gateTesterEl.remove();
       } else {
         if (debugVerEl) {
-          const ver = virtiusCfg.appVersion || '2.0.2-test';
+          const ver = virtiusCfg.appVersion || '2.0.3-test';
           const sha = virtiusCfg.gitCommit ? ' • ' + virtiusCfg.gitCommit : '';
           debugVerEl.textContent = 'v' + ver + sha;
           debugVerEl.hidden = false;

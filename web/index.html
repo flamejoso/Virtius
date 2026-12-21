@@ -633,9 +633,7 @@
   <link rel="preload" as="image" href="assets/img/noos-wordmark.png">
   <style>
     html { background: #000000; }
-    html.is-booting .phone-stage { visibility: hidden; opacity: 0; }
-    .phone-stage { transition: opacity 0.28s ease; }
-    @media (prefers-reduced-motion: reduce) { .phone-stage { transition: none; } }
+    .phone-stage { opacity: 1; visibility: visible; }
   
     /* ============================================================
        BALANCA 3D VERMELHA NA UI (20/12, "mais ou menos, tente
@@ -25086,9 +25084,74 @@ button { overflow-wrap: break-word; }
       animation: none !important;
     }
     /* ============================================================
-       OTIMIZAÇÃO DE PERFORMANCE ANDROID WEBVIEW (2.0.2)
-       Preserva visual e funções; elimina repaints/blur redundantes.
+       OTIMIZAÇÃO DE PERFORMANCE ANDROID WEBVIEW + CORREÇÕES (2.0.3)
+       Preserva visual e funções; elimina repaints/blur redundantes
+       e impede truncamento do card Semana (calendário) na Home.
        ============================================================ */
+    #screenHome #semanaCard {
+      height: auto !important;
+      min-height: clamp(168px, 23dvh, 216px);
+      max-height: none !important;
+      overflow: visible !important;
+    }
+    #screenHome #semanaCard .semana-header {
+      border-radius: 24px 24px 0 0;
+      padding: 12px 16px 9px;
+    }
+    #screenHome #semanaCard .nested-well {
+      flex: 1 1 auto;
+      min-height: 92px;
+      padding: 8px 10px 14px !important;
+      border-radius: 0 0 24px 24px;
+      overflow: visible !important;
+    }
+    #screenHome #semanaCard .day-col {
+      padding: 12px 2px 8px !important;
+      justify-content: center;
+      gap: 6px;
+      --anel-dia: clamp(15px, 4.7vw, 20px);
+      background-position: center 0;
+    }
+    #screenHome #semanaCard .day-col {
+      background:
+        radial-gradient(circle var(--anel-dia) at 50% 24px, transparent 0 calc(var(--anel-dia) - 4px), rgba(74,54,32,0.30) calc(var(--anel-dia) - 3px), transparent calc(var(--anel-dia) - 1px));
+    }
+    #screenHome #semanaCard .day-col.is-done {
+      background:
+        radial-gradient(circle var(--anel-dia) at 50% 24px, transparent 0 calc(var(--anel-dia) - 4px), rgba(35,140,70,0.45) calc(var(--anel-dia) - 3px), transparent calc(var(--anel-dia) - 1px)),
+        radial-gradient(circle calc(var(--anel-dia) - 1px) at 49% 23px, transparent 0 calc(var(--anel-dia) - 5px), rgba(35,140,70,0.92) calc(var(--anel-dia) - 4px), transparent calc(var(--anel-dia) - 2px)),
+        linear-gradient(174deg, rgba(120,210,140,0.16) 0%, rgba(120,210,140,0.05) 100%);
+    }
+    #screenHome #semanaCard .day-col.is-today {
+      background:
+        radial-gradient(circle var(--anel-dia) at 50% 24px, transparent 0 calc(var(--anel-dia) - 4px), rgba(193,39,27,0.45) calc(var(--anel-dia) - 3px), transparent calc(var(--anel-dia) - 1px)),
+        radial-gradient(circle calc(var(--anel-dia) - 1px) at 49% 23px, transparent 0 calc(var(--anel-dia) - 5px), rgba(193,39,27,0.95) calc(var(--anel-dia) - 4px), transparent calc(var(--anel-dia) - 2px)),
+        linear-gradient(174deg, rgba(255,205,180,0.34) 0%, rgba(255,205,180,0.10) 100%);
+    }
+    #screenHome #semanaCard .w-letter {
+      font-size: clamp(22px, 6.2vw, 26px);
+      line-height: 1;
+      min-height: 26px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #screenHome #semanaCard .day-label {
+      font-size: clamp(10px, 2.8vw, 12px) !important;
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: visible;
+    }
+    @media (max-height: 780px) {
+      #screenHome #semanaCard {
+        height: auto !important;
+        min-height: clamp(152px, 21dvh, 184px);
+      }
+      #screenHome #semanaCard .nested-well {
+        min-height: 84px;
+        padding: 6px 9px 12px !important;
+      }
+    }
     [hidden], [hidden] *,
     .screen:not(.is-active), .screen:not(.is-active) *,
     .spatial-modal:not(.is-open), .spatial-modal:not(.is-open) *,
@@ -34900,9 +34963,17 @@ button { overflow-wrap: break-word; }
         } else if (code === 'AUTH_REQUIRED') {
           aiHead(card, 'Entre na sua conta', 'noos online precisa de login ativo');
           card.appendChild(aiEl('div', 'ai-note',
-            res.error || 'Você entrou pelo modo de teste sem conta. Faça login com e-mail ou Google para usar a noos online.'));
+            res.error || 'Você entrou sem conta. Faça login com e-mail ou Google para usar a noos online (3 avaliações/dia) ou ative o modo Tester local.'));
           const actions = aiActions(card);
           actions.appendChild(aiAction('Ir para o login', true, () => { closeModal(); showAuthLogin(); }));
+          const cfg = window.VirtiusBackend ? window.VirtiusBackend.getConfig() : null;
+          if (cfg && cfg.allowTestSkipLogin && guestMode) {
+            actions.appendChild(aiAction('Usar modo Tester local', false, () => {
+              testerUnlocked = true;
+              card.remove();
+              ask(originalPrompt);
+            }));
+          }
         } else {
           aiHead(card, 'Não consegui responder agora', 'Não fingimos resposta sem a IA online');
           card.appendChild(aiEl('div', 'ai-note',
@@ -34985,8 +35056,22 @@ button { overflow-wrap: break-word; }
         typing.setAttribute('aria-label', 'noos está pensando');
         typing.innerHTML = '<span class="typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>';
         thread.scrollTop = thread.scrollHeight;
+        const isTesterLocalMode = guestMode && testerUnlocked && !activeAuthUser;
         try {
-          if (window.VirtiusBackend && window.VirtiusBackend.hasFirebase()) {
+          if (isTesterLocalMode) {
+            await new Promise((r) => setTimeout(r, 240));
+            typing.remove();
+            const cmdQ = noesisCommandQuery(prompt);
+            if (noesisFreeChat && !cmdQ) freeReply(prompt);
+            else replyCard(cmdQ || prompt);
+            const notice = aiCard();
+            notice.dataset.noesisTesterNotice = '1';
+            aiHead(notice, 'Modo Tester local (sem login)', 'Simulação offline — não usa cota nem IA na nuvem');
+            notice.appendChild(aiEl('div', 'ai-note',
+              'Você desbloqueou via "Tester: pular". Para falar com a IA noos real online (3 avaliações/dia no seu fuso via Firebase Spark), entre com Google ou e-mail.'));
+            const actions = aiActions(notice);
+            actions.appendChild(aiAction('Entrar na conta', true, () => { closeModal(); showAuthLogin(); }));
+          } else if (window.VirtiusBackend && window.VirtiusBackend.hasFirebase()) {
             const res = await window.VirtiusBackend.askNoesis(prompt, buildNoesisContext());
             typing.remove();
             if (res && res.ok) renderOnlineNoesisResponse(res);
@@ -35425,7 +35510,7 @@ button { overflow-wrap: break-word; }
         if (gateTesterEl) gateTesterEl.remove();
       } else {
         if (debugVerEl) {
-          const ver = virtiusCfg.appVersion || '2.0.2-test';
+          const ver = virtiusCfg.appVersion || '2.0.3-test';
           const sha = virtiusCfg.gitCommit ? ' • ' + virtiusCfg.gitCommit : '';
           debugVerEl.textContent = 'v' + ver + sha;
           debugVerEl.hidden = false;
@@ -35967,30 +36052,15 @@ button { overflow-wrap: break-word; }
           }
         } catch (e) {}
       })();
-      // Revela a capa só com as fontes da tela prontas (teto de
-      // 1s: rede lenta não segura o app no preto) e já deixa as
-      // outras cores da wordmark no cache pra troca não piscar.
+      // Fontes locais (.woff2) já estão no APK/web: libera o boot imediatamente sem tela preta.
       (function revelarBoot() {
-        const revelar = () => requestAnimationFrame(() =>
-          requestAnimationFrame(() =>
-            document.documentElement.classList.remove('is-booting')));
-        const teto = new Promise((r) => setTimeout(r, 1000));
-        const fontes = (document.fonts && document.fonts.load)
-          ? Promise.all([
-              document.fonts.load('italic 400 40px "Instrument Serif"'),
-              document.fonts.load('400 16px "Inter"'),
-              document.fonts.load('700 16px "Inter"'),
-              document.fonts.load('400 16px "DotGothic16"'),
-              document.fonts.load('italic 900 32px "Barlow Condensed"')
-            ]).catch(() => {})
-          : Promise.resolve();
-        Promise.race([fontes, teto]).then(revelar, revelar);
+        document.documentElement.classList.remove('is-booting');
         const preBusca = () => [
           'assets/img/noos-wordmark.png',
           'assets/img/dock-noos-logo.png'
         ].forEach((src) => { const img = new Image(); img.src = src; });
-        if (window.requestIdleCallback) requestIdleCallback(preBusca, { timeout: 3000 });
-        else setTimeout(preBusca, 1200);
+        if (window.requestIdleCallback) requestIdleCallback(preBusca, { timeout: 2500 });
+        else setTimeout(preBusca, 600);
       })();
 
     })();

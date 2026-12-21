@@ -3,7 +3,10 @@ package com.virtius.app
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
+import java.security.MessageDigest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
@@ -284,8 +287,57 @@ object VirtiusFirebase {
         }
     }
 
+    data class SigningDiagnostics(
+        val packageName: String,
+        val sha1: String,
+        val sha256: String
+    )
+
+    @Volatile
+    private var cachedSigningDiagnostics: SigningDiagnostics? = null
+
+    private fun digestHex(bytes: ByteArray, algorithm: String): String {
+        return runCatching {
+            MessageDigest.getInstance(algorithm)
+                .digest(bytes)
+                .joinToString(":") { b -> "%02X".format(b.toInt() and 0xFF) }
+        }.getOrDefault("indisponível")
+    }
+
+    @Suppress("DEPRECATION")
+    fun getAppSigningDiagnostics(context: Context): SigningDiagnostics {
+        cachedSigningDiagnostics?.let { return it }
+        val appCtx = context.applicationContext
+        val pkg = appCtx.packageName
+        val certBytes = runCatching {
+            val pm = appCtx.packageManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val info = pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES)
+                val signingInfo = info.signingInfo
+                val sigs = if (signingInfo != null) {
+                    if (signingInfo.hasMultipleSigners()) signingInfo.apkContentsSigners
+                    else signingInfo.signingCertificateHistory
+                } else {
+                    null
+                }
+                sigs?.firstOrNull()?.toByteArray()
+            } else {
+                val info = pm.getPackageInfo(pkg, PackageManager.GET_SIGNATURES)
+                info.signatures?.firstOrNull()?.toByteArray()
+            }
+        }.getOrNull()
+        val diag = SigningDiagnostics(
+            packageName = pkg,
+            sha1 = certBytes?.let { digestHex(it, "SHA-1") } ?: "indisponível",
+            sha256 = certBytes?.let { digestHex(it, "SHA-256") } ?: "indisponível"
+        )
+        cachedSigningDiagnostics = diag
+        return diag
+    }
+
     fun buildRuntimeConfig(context: Context): JSONObject {
         val webClientId = resolveWebClientId(context)
+        val diag = getAppSigningDiagnostics(context)
         return JSONObject().apply {
             put("allowTestSkipLogin", BuildConfig.ALLOW_TEST_SKIP_LOGIN)
             put("isNativeAndroid", true)
@@ -297,6 +349,9 @@ object VirtiusFirebase {
             put("noosBackend", "ai_logic")
             put("noosModel", resolveNoosModel())
             put("noosDailyLimit", DAILY_EVALUATION_LIMIT)
+            put("packageName", diag.packageName)
+            put("signingSha1", diag.sha1)
+            put("signingSha256", diag.sha256)
             put("appVersion", BuildConfig.VERSION_NAME)
             put("versionCode", BuildConfig.VERSION_CODE)
             put("gitCommit", if (BuildConfig.DEBUG) BuildConfig.GIT_COMMIT_SHORT else "")

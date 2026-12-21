@@ -8,7 +8,12 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -108,6 +113,22 @@ class MainActivity : AppCompatActivity() {
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
 
+        var splashOverlay: FrameLayout? = null
+        var splashDismissed = false
+        fun dismissSplashOverlay() {
+            if (splashDismissed) return
+            splashDismissed = true
+            val overlay = splashOverlay ?: return
+            overlay.animate()
+                .alpha(0f)
+                .setDuration(140L)
+                .withEndAction {
+                    (overlay.parent as? ViewGroup)?.removeView(overlay)
+                    splashOverlay = null
+                }
+                .start()
+        }
+
         webView = WebView(this).apply {
             setBackgroundColor(Color.BLACK)
             setLayerType(WebView.LAYER_TYPE_HARDWARE, null)
@@ -119,8 +140,8 @@ class MainActivity : AppCompatActivity() {
                 allowContentAccess = true
                 mediaPlaybackRequiresUserGesture = false
                 // WebViewAssetLoader serve assets locais do APK mesmo offline;
-                // LOAD_NO_CACHE no debug impede servir HTML/CSS/JS antigos de cache após update.
-                cacheMode = if (BuildConfig.DEBUG) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
+                // a URL versionada (?v=versionCode-commit) garante atualização limpa sem apagar cache a cada abertura.
+                cacheMode = WebSettings.LOAD_DEFAULT
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             }
             addJavascriptInterface(VirtiusNativeBridge(), "VirtiusNative")
@@ -132,13 +153,23 @@ class MainActivity : AppCompatActivity() {
                     return assetLoader.shouldInterceptRequest(request.url)
                 }
 
+                override fun onPageCommitVisible(view: WebView, url: String?) {
+                    super.onPageCommitVisible(view, url)
+                    view.evaluateJavascript(
+                        "document.documentElement.classList.add('is-native-android'); document.documentElement.classList.remove('is-booting'); window.__virtiusApplyInsets && window.__virtiusApplyInsets($lastTopDp, $lastBottomDp, $lastLeftDp, $lastRightDp);",
+                        null
+                    )
+                    view.post { dismissSplashOverlay() }
+                }
+
                 override fun onPageFinished(view: WebView, url: String?) {
                     super.onPageFinished(view, url)
                     view.evaluateJavascript(
-                        "document.documentElement.classList.add('is-native-android'); window.__virtiusApplyInsets && window.__virtiusApplyInsets($lastTopDp, $lastBottomDp, $lastLeftDp, $lastRightDp);",
+                        "document.documentElement.classList.add('is-native-android'); document.documentElement.classList.remove('is-booting'); window.__virtiusApplyInsets && window.__virtiusApplyInsets($lastTopDp, $lastBottomDp, $lastLeftDp, $lastRightDp);",
                         null
                     )
                     view.requestApplyInsets()
+                    view.post { dismissSplashOverlay() }
                 }
             }
             webChromeClient = object : WebChromeClient() {
@@ -167,17 +198,54 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // Limpa cache de disco do WebView sempre que versionCode/commit mudar (e em debug),
-        // preservando localStorage do usuário e funcionamento offline via WebViewAssetLoader.
+        // Limpa cache de disco do WebView apenas quando versionCode/commit mudar,
+        // evitando redecodificação fria e tela preta breve a cada reabertura do app.
         val prefs = getSharedPreferences("virtius_webview_meta", Context.MODE_PRIVATE)
         val buildSig = "${BuildConfig.VERSION_CODE}-${BuildConfig.VERSION_NAME}-${BuildConfig.GIT_COMMIT_SHORT}"
         val prevSig = prefs.getString("last_build_sig", null)
-        if (BuildConfig.DEBUG || prevSig != buildSig) {
+        if (prevSig != buildSig) {
             webView.clearCache(true)
             prefs.edit().putString("last_build_sig", buildSig).apply()
         }
 
-        setContentView(webView)
+        val densityPx = resources.displayMetrics.density
+        val markView = ImageView(this).apply {
+            setImageResource(R.drawable.ic_virtius_splash_mark)
+            contentDescription = getString(R.string.app_name)
+        }
+        splashOverlay = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            addView(
+                markView,
+                FrameLayout.LayoutParams(
+                    (92 * densityPx).toInt(),
+                    (95 * densityPx).toInt(),
+                    Gravity.CENTER
+                )
+            )
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+
+        val rootContainer = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            addView(
+                webView,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+            addView(
+                splashOverlay,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+        }
+        setContentView(rootContainer)
+        // Fallback de segurança para garantir que a camada de abertura nunca permaneça presa
+        webView.postDelayed({ dismissSplashOverlay() }, 900L)
 
         ViewCompat.setOnApplyWindowInsetsListener(webView) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
@@ -321,20 +389,37 @@ class MainActivity : AppCompatActivity() {
                 } catch (_: GetCredentialCancellationException) {
                     resolveJs(cbId, JSONObject().put("ok", false).put("cancelled", true))
                 } catch (_: NoCredentialException) {
+                    val diag = VirtiusFirebase.getAppSigningDiagnostics(this@MainActivity)
                     resolveJs(
                         cbId,
-                        JSONObject().put("ok", false).put(
-                            "error",
-                            "Nenhuma conta Google disponível neste aparelho. Adicione uma conta Google nas configurações do Android e confira o SHA-1/SHA-256 no Firebase."
-                        )
+                        JSONObject()
+                            .put("ok", false)
+                            .put("code", "NO_CREDENTIAL")
+                            .put("packageName", diag.packageName)
+                            .put("sha1", diag.sha1)
+                            .put("sha256", diag.sha256)
+                            .put(
+                                "error",
+                                "Nenhuma conta Google disponível ou assinatura não reconhecida (NoCredentialException). " +
+                                    "Adicione uma conta Google neste aparelho/emulador e confirme no Firebase (virtius-d28b5): " +
+                                    "pacote ${diag.packageName} • SHA-1 ${diag.sha1} • SHA-256 ${diag.sha256}."
+                            )
                     )
                 } catch (e: Exception) {
+                    val diag = VirtiusFirebase.getAppSigningDiagnostics(this@MainActivity)
                     resolveJs(
                         cbId,
-                        JSONObject().put("ok", false).put(
-                            "error",
-                            "Não foi possível concluir o login Google (${e.javaClass.simpleName}). Confira o SHA-1/SHA-256 e o provedor Google no Firebase."
-                        )
+                        JSONObject()
+                            .put("ok", false)
+                            .put("code", e.javaClass.simpleName)
+                            .put("packageName", diag.packageName)
+                            .put("sha1", diag.sha1)
+                            .put("sha256", diag.sha256)
+                            .put(
+                                "error",
+                                "Não foi possível concluir o login Google (${e.javaClass.simpleName}). " +
+                                    "Diagnóstico: pacote ${diag.packageName} • SHA-1 ${diag.sha1} • confira o provedor Google no Firebase (virtius-d28b5)."
+                            )
                     )
                 }
             }

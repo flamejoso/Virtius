@@ -2,7 +2,7 @@
   'use strict';
 
   /**
-   * Camada Unificada Firebase Spark do VIRTIUS (v2.0.2-test -> v2.0.3+)
+   * Camada Unificada Firebase Spark do VIRTIUS (v2.0.3-test)
    * Usada de forma idêntica por:
    *  1) AI Studio Preview (Android WebView -> VirtiusFirebase Kotlin SDK)
    *  2) APK Antigravity / GitHub Actions (Android WebView -> VirtiusFirebase Kotlin SDK)
@@ -13,7 +13,7 @@
    * App Check e IA noos (Firebase AI Logic, 3 avaliações/dia no fuso local do usuário).
    */
 
-  const DEFAULT_APP_VERSION = '2.0.2-test';
+  const DEFAULT_APP_VERSION = '2.0.3-test';
   const DEFAULT_NOOS_MODEL = 'gemini-3.5-flash-lite';
   const DAILY_EVALUATION_LIMIT = 3;
   const FIREBASE_WEB_SDK_VERSION = '11.9.1';

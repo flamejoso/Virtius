@@ -4,6 +4,12 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      strict_debug_keystore:
+        description: 'Falhar build se VIRTIUS_DEBUG_KEYSTORE_BASE64 não estiver configurado'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -15,26 +21,40 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Restore stable debug keystore (if secret configured)
-
-        env:
-
-          DEBUG_KS_B64: ${{ secrets.VIRTIUS_DEBUG_KEYSTORE_BASE64 }}
-
-        run: |
-
-          if [ -n "$DEBUG_KS_B64" ]; then mkdir -p ~/.android; echo "$DEBUG_KS_B64" | base64 -d > ~/.android/debug.keystore; echo "Keystore debug estavel restaurado via secret (SHA fixo)."; else echo "Sem VIRTIUS_DEBUG_KEYSTORE_BASE64: keystore debug efemero (SHA muda a cada build)."; fi
-
-      - name: Sync exercise media (exgif/exthumb) and verify assets
-        run: |
-          node scripts/sync_exercise_media.mjs && diff -qr web android/app/src/main/assets/www
-          echo "Assets web/ e android/app/src/main/assets/www/ idênticos."
-
       - name: Set up JDK 21
         uses: actions/setup-java@v5
         with:
           java-version: '21'
           distribution: 'temurin'
+
+      - name: Restore stable debug keystore (or documented fallback)
+        env:
+          DEBUG_KS_B64: ${{ secrets.VIRTIUS_DEBUG_KEYSTORE_BASE64 }}
+          STRICT_KS: ${{ inputs.strict_debug_keystore }}
+        run: |
+          if [ -n "$DEBUG_KS_B64" ]; then
+            mkdir -p ~/.android
+            printf '%s' "$DEBUG_KS_B64" | tr -d '\r\n ' | base64 --decode > ~/.android/debug.keystore
+            cp ~/.android/debug.keystore android/debug.keystore
+            echo "KEYSTORE_MODE=stable" >> "$GITHUB_ENV"
+            echo "Keystore debug estável restaurado via secret VIRTIUS_DEBUG_KEYSTORE_BASE64 (SHA fixo)."
+            keytool -list -v -keystore android/debug.keystore -storepass android -alias androiddebugkey \
+              | grep -E 'Alias name:|SHA1:|SHA256:' || true
+          else
+            if [ "$STRICT_KS" = "true" ]; then
+              echo "::error::Secret VIRTIUS_DEBUG_KEYSTORE_BASE64 ausente. Configure-o em Settings > Secrets and variables > Actions para manter SHA-1/SHA-256 fixos no Google Sign-In."
+              exit 1
+            fi
+            echo "KEYSTORE_MODE=fallback_ephemeral" >> "$GITHUB_ENV"
+            echo "::warning::Fallback documentado ativo: secret VIRTIUS_DEBUG_KEYSTORE_BASE64 ausente. O APK será assinado com keystore debug efêmero do runner (SHA-1/SHA-256 exibidos no resumo e na release). Para manter SHA fixo no Google Sign-In sem recadastrar no Firebase, cadastre VIRTIUS_DEBUG_KEYSTORE_BASE64 nos Secrets do repositório."
+          fi
+
+      - name: Sync exercise media (exgif/exthumb) and verify assets
+        run: |
+          cp web/virtius-bridge.js android/app/src/main/assets/www/virtius-bridge.js
+          cp web/index.html android/app/src/main/assets/www/index.html
+          node scripts/sync_exercise_media.mjs && diff -qr web android/app/src/main/assets/www
+          echo "Assets web/ e android/app/src/main/assets/www/ idênticos."
 
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v4
@@ -47,7 +67,7 @@ jobs:
             printf '%s' "$GS_B64" | tr -d '\r\n ' | base64 --decode > android/app/google-services.json
             echo "google-services.json configurado a partir do secret."
           else
-            echo "Sem GOOGLE_SERVICES_JSON_BASE64 configurado — gerando APK de teste sem Firebase ativo."
+            echo "::warning::GOOGLE_SERVICES_JSON_BASE64 ausente — gerando APK de teste sem Firebase ativo."
           fi
 
       - name: Decode release keystore (if configured in CI)
@@ -71,23 +91,57 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Verify index.html inside APK matches web/index.html byte-for-byte
+      - name: Verify APK parity and print signing certificate SHA-1 / SHA-256
         run: |
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          META="android/app/build/outputs/apk/debug/output-metadata.json"
           WEB_SHA=$(sha256sum web/index.html | awk '{print $1}')
-          APK_HTML_SHA=$(unzip -p android/app/build/outputs/apk/debug/app-debug.apk assets/www/index.html | sha256sum | awk '{print $1}')
+          APK_HTML_SHA=$(unzip -p "$APK" assets/www/index.html | sha256sum | awk '{print $1}')
+          WB_SHA=$(sha256sum web/virtius-bridge.js | awk '{print $1}')
+          APK_WB_SHA=$(unzip -p "$APK" assets/www/virtius-bridge.js | sha256sum | awk '{print $1}')
           EXGIF_COUNT=$(find web/assets/exgif -maxdepth 1 -type f -name '*.webp' | wc -l | tr -d ' ')
           EXTHUMB_COUNT=$(find web/assets/exthumb -maxdepth 1 -type f -name '*.webp' | wc -l | tr -d ' ')
           echo "web/index.html SHA-256: $WEB_SHA"
           echo "APK index.html SHA-256: $APK_HTML_SHA"
           test "$WEB_SHA" = "$APK_HTML_SHA"
-          APK_EXGIF_COUNT=$(unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -c 'assets/www/assets/exgif/.*\.webp' || true)
-          APK_EXTHUMB_COUNT=$(unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -c 'assets/www/assets/exthumb/.*\.webp' || true)
+          test "$WB_SHA" = "$APK_WB_SHA"
+          APK_EXGIF_COUNT=$(unzip -l "$APK" | grep -c 'assets/www/assets/exgif/.*\.webp' || true)
+          APK_EXTHUMB_COUNT=$(unzip -l "$APK" | grep -c 'assets/www/assets/exthumb/.*\.webp' || true)
           echo "exgif no APK: $APK_EXGIF_COUNT (esperado $EXGIF_COUNT)"
           echo "exthumb no APK: $APK_EXTHUMB_COUNT (esperado $EXTHUMB_COUNT)"
           test "$APK_EXGIF_COUNT" = "$EXGIF_COUNT"
           test "$APK_EXTHUMB_COUNT" = "$EXTHUMB_COUNT"
-          unzip -p android/app/build/outputs/apk/debug/app-debug.apk 'classes*.dex' | grep -a -q 'gemini-3.5-flash-lite' && echo "modelo embutido no APK: gemini-3.5-flash-lite"
-          for s in $ANDROID_HOME/build-tools/*/apksigner; do "$s" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | grep -E 'SHA-1|SHA-256'; break; done || true
+          unzip -p "$APK" 'classes*.dex' | grep -a -q 'gemini-3.5-flash-lite' && echo "modelo embutido no APK: gemini-3.5-flash-lite"
+
+          APKSIGNER_BIN=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -maxdepth 2 -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)
+          CERT_SHA1=""
+          CERT_SHA256=""
+          if [ -n "$APKSIGNER_BIN" ] && [ -x "$APKSIGNER_BIN" ]; then
+            CERT_OUT=$("$APKSIGNER_BIN" verify --print-certs "$APK" 2>&1 || true)
+            echo "$CERT_OUT" | grep -E 'Signer #1|SHA-1|SHA-256' || true
+            RAW_SHA1=$(echo "$CERT_OUT" | grep -i 'SHA-1 digest:' | head -n 1 | awk '{print $NF}' | tr '[:lower:]' '[:upper:]')
+            RAW_SHA256=$(echo "$CERT_OUT" | grep -i 'SHA-256 digest:' | head -n 1 | awk '{print $NF}' | tr '[:lower:]' '[:upper:]')
+            if [ -n "$RAW_SHA1" ]; then CERT_SHA1=$(echo "$RAW_SHA1" | sed 's/../&:/g;s/:$//'); fi
+            if [ -n "$RAW_SHA256" ]; then CERT_SHA256=$(echo "$RAW_SHA256" | sed 's/../&:/g;s/:$//'); fi
+          fi
+          if [ -z "$CERT_SHA1" ] || [ -z "$CERT_SHA256" ]; then
+            KT_OUT=$(keytool -printcert -jarfile "$APK" 2>&1 || true)
+            echo "$KT_OUT" | grep -E 'SHA1:|SHA256:' || true
+            [ -z "$CERT_SHA1" ] && CERT_SHA1=$(echo "$KT_OUT" | grep -m1 'SHA1:' | awk '{print $NF}')
+            [ -z "$CERT_SHA256" ] && CERT_SHA256=$(echo "$KT_OUT" | grep -m1 'SHA256:' | awk '{print $NF}')
+          fi
+          CERT_SHA1="${CERT_SHA1:-indisponível}"
+          CERT_SHA256="${CERT_SHA256:-indisponível}"
+          echo "APK_CERT_SHA1=$CERT_SHA1" >> "$GITHUB_ENV"
+          echo "APK_CERT_SHA256=$CERT_SHA256" >> "$GITHUB_ENV"
+          echo "=== Certificado do APK Debug (com.virtius.app) ==="
+          echo "SHA-1:   $CERT_SHA1"
+          echo "SHA-256: $CERT_SHA256"
+
+          VERSION_NAME=$(node -e "const m=JSON.parse(require('fs').readFileSync('$META','utf8')); console.log(m.elements[0].versionName)")
+          VERSION_CODE=$(node -e "const m=JSON.parse(require('fs').readFileSync('$META','utf8')); console.log(m.elements[0].versionCode)")
+          echo "APK_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "APK_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
 
       - name: Build Release APK (production — hides "Pular login e testar")
         if: env.HAS_KEYSTORE == 'true'
@@ -100,13 +154,42 @@ jobs:
           VIRTIUS_KEYSTORE_PASSWORD: ${{ secrets.VIRTIUS_KEYSTORE_PASSWORD }}
           VIRTIUS_KEY_ALIAS: ${{ secrets.VIRTIUS_KEY_ALIAS }}
           VIRTIUS_KEY_PASSWORD: ${{ secrets.VIRTIUS_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease --no-daemon && for s in $ANDROID_HOME/build-tools/*/apksigner; do "$s" verify --print-certs app/build/outputs/apk/release/app-release.apk | grep -E 'SHA-1|SHA-256'; break; done || true
+        run: |
+          ./gradlew assembleRelease --no-daemon
+          APKSIGNER_BIN=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -maxdepth 2 -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$APKSIGNER_BIN" ]; then
+            "$APKSIGNER_BIN" verify --print-certs app/build/outputs/apk/release/app-release.apk | grep -E 'SHA-1|SHA-256' || true
+          else
+            keytool -printcert -jarfile app/build/outputs/apk/release/app-release.apk | grep -E 'SHA1:|SHA256:' || true
+          fi
 
-      - name: Prepare V2 APK and SHA-256 checksum
+      - name: Prepare V2 APK, checksum and workflow summary
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk virtius-v2-test-debug.apk
           sha256sum virtius-v2-test-debug.apk > virtius-v2-test-debug.apk.sha256
-          cat virtius-v2-test-debug.apk.sha256; if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then cp android/app/build/outputs/apk/release/app-release.apk virtius-release.apk; sha256sum virtius-release.apk > virtius-release.apk.sha256; cat virtius-release.apk.sha256; fi
+          cat virtius-v2-test-debug.apk.sha256
+          if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk virtius-release.apk
+            sha256sum virtius-release.apk > virtius-release.apk.sha256
+            cat virtius-release.apk.sha256
+          fi
+          APK_FILE_SHA=$(awk '{print $1}' virtius-v2-test-debug.apk.sha256)
+          KS_LABEL="Estável via secret VIRTIUS_DEBUG_KEYSTORE_BASE64"
+          if [ "$KEYSTORE_MODE" != "stable" ]; then
+            KS_LABEL="Fallback documentado (efêmero — cadastre VIRTIUS_DEBUG_KEYSTORE_BASE64 para SHA fixo)"
+          fi
+          {
+            echo "## VIRTIUS \`v${APK_VERSION_NAME}\` (versionCode \`${APK_VERSION_CODE}\`)"
+            echo ""
+            echo "| Campo | Valor |"
+            echo "|---|---|"
+            echo "| Pacote Android | \`com.virtius.app\` |"
+            echo "| Projeto Firebase Spark | \`virtius-d28b5\` |"
+            echo "| Assinatura Debug | ${KS_LABEL} |"
+            echo "| Certificado APK **SHA-1** | \`${APK_CERT_SHA1}\` |"
+            echo "| Certificado APK **SHA-256** | \`${APK_CERT_SHA256}\` |"
+            echo "| Arquivo APK SHA-256 | \`${APK_FILE_SHA}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Test APK artifact
         uses: actions/upload-artifact@v4
@@ -121,23 +204,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          META="android/app/build/outputs/apk/debug/output-metadata.json"
-          VERSION_NAME=$(node -e "const m=JSON.parse(require('fs').readFileSync('$META','utf8')); console.log(m.elements[0].versionName)")
-          VERSION_CODE=$(node -e "const m=JSON.parse(require('fs').readFileSync('$META','utf8')); console.log(m.elements[0].versionCode)")
-          TAG="v${VERSION_NAME}"
+          TAG="v${APK_VERSION_NAME}"
           SHORT_SHA="${GITHUB_SHA:0:7}"
           APK_BYTES=$(stat -c%s virtius-v2-test-debug.apk)
           APK_SHA=$(awk '{print $1}' virtius-v2-test-debug.apk.sha256)
+          KS_NOTE="Keystore debug estável (via secret \`VIRTIUS_DEBUG_KEYSTORE_BASE64\`)."
+          if [ "$KEYSTORE_MODE" != "stable" ]; then
+            KS_NOTE="Fallback documentado (keystore debug efêmero — cadastre \`VIRTIUS_DEBUG_KEYSTORE_BASE64\` nos Secrets do repositório para manter SHA fixo)."
+          fi
           cat <<EOF > release-notes.md
-          Build \`${TAG}\` a partir do HTML atual da simulação (versionName \`${VERSION_NAME}\`, versionCode \`${VERSION_CODE}\`, commit \`${SHORT_SHA}\`).
+          Build \`${TAG}\` a partir do HTML atual da simulação (versionName \`${APK_VERSION_NAME}\`, versionCode \`${APK_VERSION_CODE}\`, commit \`${SHORT_SHA}\`).
 
           - Download direto: toque em **virtius-v2-test-debug.apk** abaixo (${APK_BYTES} bytes).
-          - SHA-256: \`${APK_SHA}\` (também em \`virtius-v2-test-debug.apk.sha256\`).
-          - Firebase Spark gratuito (sem Blaze): login e-mail/senha + Google Sign-In via Credential Manager, App Check e IA **noos** com limite de 3 avaliações/dia no fuso horário local do usuário.
-          - Lista de treino em 3 grupos (Cardio, Alongamentos/Aquecimentos e Exercícios), 142 GIFs + 142 miniaturas WebP e identificador discreto \`${TAG} • ${SHORT_SHA}\` somente no debug (removido em release).
+          - Pacote Android: \`com.virtius.app\` (Firebase Spark \`virtius-d28b5\`, sem Blaze).
+          - Assinatura debug: ${KS_NOTE}
+          - Certificado APK **SHA-1**: \`${APK_CERT_SHA1}\`
+          - Certificado APK **SHA-256**: \`${APK_CERT_SHA256}\`
+          - Arquivo APK SHA-256: \`${APK_SHA}\` (também em \`virtius-v2-test-debug.apk.sha256\`).
+          - IA **noos** via Firebase AI Logic (3 avaliações/dia no fuso local do usuário + modo Tester local ao usar "Tester: pular") e login Google/e-mail com diagnóstico SHA/package.
           EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" virtius-v2-test-debug.apk virtius-v2-test-debug.apk.sha256 --clobber
+            gh release edit "$TAG" --notes-file release-notes.md
             if [ -f virtius-release.apk ]; then gh release upload "$TAG" virtius-release.apk virtius-release.apk.sha256 --clobber; fi
           else
             gh release create "$TAG" virtius-v2-test-debug.apk virtius-v2-test-debug.apk.sha256 \
