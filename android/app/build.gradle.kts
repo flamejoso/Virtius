@@ -51,7 +51,7 @@ android {
         buildConfigField("boolean", "HAS_GOOGLE_SERVICES", hasGoogleServices.toString())
         buildConfigField("String", "GIT_COMMIT_SHORT", "\"${resolveGitCommitShort()}\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${propOrEnv("GOOGLE_WEB_CLIENT_ID")}\"")
-        buildConfigField("String", "NOESIS_DEFAULT_MODEL", "\"${propOrEnv("NOESIS_MODEL", "gemini-4-hydrogen")}\"")
+        buildConfigField("String", "NOESIS_DEFAULT_MODEL", "\"${propOrEnv("NOESIS_MODEL", "gemini-2.5-flash")}\"")
         buildConfigField("String", "NOESIS_BACKEND_MODE", "\"${propOrEnv("NOESIS_BACKEND", "ai_logic")}\"")
         buildConfigField("String", "NOESIS_FUNCTION_REGION", "\"${propOrEnv("NOESIS_FUNCTION_REGION", "southamerica-east1")}\"")
     }
