@@ -14,7 +14,7 @@ jobs:
       - name: Corrigir modelo vazio
         run: |
           python3 - <<'PY'
-          import pathlib
+          import pathlib, re
           def sub(fp, old, new, count=1):
               p = pathlib.Path(fp); s = p.read_text(encoding="utf-8")
               n = s.count(old)
@@ -22,9 +22,11 @@ jobs:
               assert n >= count, (fp, old[:60])
               p.write_text(s.replace(old, new), encoding="utf-8")
           # 1) Gradle: variavel vazia nao pode vencer o padrao
-          sub("android/app/build.gradle.kts",
-              "fun propOrEnv(name: String, default: String): String =\n    (findProperty(name) as String?) ?: localProps.getProperty(name) ?: System.getenv(name) ?: default",
-              "fun propOrEnv(name: String, default: String): String =\n    listOf(findProperty(name) as String?, localProps.getProperty(name), System.getenv(name))\n        .firstOrNull { !it.isNullOrBlank() }?.trim() ?: default")
+          p = pathlib.Path("android/app/build.gradle.kts"); s = p.read_text(encoding="utf-8")
+          s2, n = re.subn(r"\(findProperty\(name\) as String\?\).*\?: default",
+              "listOf(findProperty(name) as String?, localProps.getProperty(name), System.getenv(name)).firstOrNull { !it.isNullOrBlank() }?.trim() ?: default", s, count=1)
+          print("propOrEnv corrigido:", n); assert n == 1
+          p.write_text(s2, encoding="utf-8")
           # 2) Codigo: padrao embutido mesmo se BuildConfig/Remote Config vierem vazios
           ns = "android/app/src/main/java/com/virtius/app/NoesisService.kt"
           sub(ns, 'val backendMode = rc.getString("noesis_backend_mode").ifBlank { BuildConfig.NOESIS_BACKEND_MODE }',
