@@ -49,7 +49,7 @@ Importante: o APK debug do CI é assinado com um debug keystore efêmero do runn
 ## 3. Login Google/e-mail e Noesis — verificado no código, não no aparelho
 
 - `applicationId com.virtius.app`; Firebase Auth (e-mail/senha, cadastro, reset) e Google via Credential Manager em `FirebaseService.kt`; `GOOGLE_WEB_CLIENT_ID` vem da variável do Actions (já cadastrada) para o `BuildConfig`; `google-services.json` vem do secret já salvo.
-- Noesis usa Firebase AI Logic (`NoesisService.kt`, modelo padrão `gemini-2.5-flash`, backend `google-ai`), com limites e mensagens de erro; exige login e rede.
+- Noesis usa Firebase AI Logic (`NoesisService.kt`, modelo padrão `gemini-3.5-flash-lite`, backend `google-ai`), com limites e mensagens de erro; exige login e rede.
 - Nada disso foi afirmado como funcionando no aparelho: falta teste físico.
 
 Testar no aparelho, nesta ordem:
