@@ -11,7 +11,7 @@ const GEMINI_API_KEY = defineSecret("GEMINI_API_KEY");
 
 // Configuráveis no servidor sem lançar nova versão do app
 const NOESIS_MODEL = defineString("NOESIS_MODEL", {
-  default: "gemini-2.5-flash",
+  default: "gemini-3.5-flash-lite",
 });
 const NOESIS_COOLDOWN_HOURS = 24;
 
@@ -176,7 +176,7 @@ export const noesisChat = onCall(
 
     const cooldownHours = NOESIS_COOLDOWN_HOURS;
     const cooldownMs = cooldownHours * 60 * 60 * 1000;
-    const modelName = NOESIS_MODEL.value() || "gemini-2.5-flash";
+    const modelName = NOESIS_MODEL.value() || "gemini-3.5-flash-lite";
 
     const db = getFirestore();
     const quotaRef = db.collection("users").doc(uid).collection("aiQuota").doc("daily");
