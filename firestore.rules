@@ -331,7 +331,7 @@ service cloud.firestore {
         && uidNotModified()
         && isCreatedAtImmutable()
         && isValidUserProfile(request.resource.data);
-      allow delete: if false;
+      allow delete: if isOwner(userId);
 
       // Workout plans & slots state (single fixed document: 'state')
       match /plans/{docId} {
@@ -343,7 +343,7 @@ service cloud.firestore {
         allow update: if isOwner(userId)
           && docId == 'state'
           && isValidPlansState(request.resource.data);
-        allow delete: if false;
+        allow delete: if isOwner(userId);
       }
 
       // Workout logs & feelings history (single fixed document: 'state')
@@ -356,7 +356,7 @@ service cloud.firestore {
         allow update: if isOwner(userId)
           && docId == 'state'
           && isValidHistoryState(request.resource.data);
-        allow delete: if false;
+        allow delete: if isOwner(userId);
       }
 
       // Health metrics & body composition state (single fixed document: 'state')
@@ -369,11 +369,16 @@ service cloud.firestore {
         allow update: if isOwner(userId)
           && docId == 'state'
           && isValidHealthState(request.resource.data);
-        allow delete: if false;
+        allow delete: if isOwner(userId);
       }
 
       // CRITICAL: Server-enforced 24-hour AI (NOESIS) rate limit
       // Deletion is strictly forbidden so users cannot reset the 24h lock.
+      // Exclusão de conta: o dono pode apagar os próprios documentos
+      // (users/{uid} e subcoleções). No Spark, sem Cloud Functions, a regra
+      // não distingue exclusão de conta de apagar só a cota de IA: um
+      // cliente modificado poderia resetar a cota. Aceito para permitir
+      // a eliminação completa dos dados ao excluir a conta.
       match /aiQuota/{quotaId} {
         allow get: if isOwner(userId) && quotaId == 'daily';
         allow list: if false;
@@ -383,7 +388,7 @@ service cloud.firestore {
         allow update: if isOwner(userId)
           && quotaId == 'daily'
           && isValidAiQuotaUpdate(request.resource.data, resource.data);
-        allow delete: if false;
+        allow delete: if isOwner(userId);
       }
     }
 

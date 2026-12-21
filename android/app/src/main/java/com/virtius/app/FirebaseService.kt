@@ -2,6 +2,8 @@ package com.virtius.app
 
 import android.util.Base64
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.EmailAuthProvider
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
@@ -153,7 +155,84 @@ class FirebaseService {
         }
     }
 
-    fun signOut(): JSONObject {
+    /**
+   * Exclui a conta e todos os dados do usuário (Spark, sem Cloud Functions).
+   * Reautentica se o Firebase exigir login recente; sem credencial e com login
+   * antigo retorna code=REQUIRES_REAUTH sem apagar nada, para a interface pedir
+   * a senha (e-mail) ou a confirmação da conta Google. Apaga Firestore e Storage
+   * antes do usuário do Auth, pois depois não há permissão para apagar os dados.
+   */
+  suspend fun deleteAccount(password: String?, googleIdToken: String?): JSONObject {
+      if (!ensureReady()) return notConfigured("excluir a conta")
+      val user = FirebaseAuth.getInstance().currentUser
+          ?: return JSONObject().put("ok", false)
+              .put("code", "NOT_SIGNED_IN")
+              .put("error", "Não autenticado.")
+      val providers = user.providerData.map { it.providerId }
+      val isGoogle = providers.contains(GoogleAuthProvider.PROVIDER_ID)
+      val isPassword = providers.contains(EmailAuthProvider.PROVIDER_ID)
+      val provider = if (isGoogle && !isPassword) "google" else "password"
+      val lastSignIn = user.metadata?.lastSignInTimestamp ?: 0L
+      val recentLogin = System.currentTimeMillis() - lastSignIn < 5 * 60 * 1000L
+      val hasCredential = !password.isNullOrEmpty() || !googleIdToken.isNullOrEmpty()
+      if (!recentLogin && !hasCredential) {
+          return JSONObject().put("ok", false)
+              .put("code", "REQUIRES_REAUTH")
+              .put("provider", provider)
+              .put("error", "Confirme sua identidade para excluir a conta.")
+      }
+      return try {
+          if (hasCredential) {
+              val credential = if (!googleIdToken.isNullOrEmpty()) {
+                  GoogleAuthProvider.getCredential(googleIdToken, null)
+              } else {
+                  EmailAuthProvider.getCredential(user.email ?: "", password ?: "")
+              }
+              user.reauthenticate(credential).await()
+          }
+          deleteUserData(user.uid)
+          try {
+              user.delete().await()
+          } catch (e: FirebaseAuthRecentLoginRequiredException) {
+              // Login recente expirou no meio do fluxo: a nova tentativa
+              // com reautenticação é idempotente e conclui apagando o Auth.
+              return JSONObject().put("ok", false)
+                  .put("code", "REQUIRES_REAUTH")
+                  .put("provider", provider)
+                  .put("error", "Confirme sua identidade para concluir a exclusão.")
+          }
+          JSONObject().put("ok", true)
+      } catch (e: Exception) {
+          JSONObject().put("ok", false)
+              .put("code", "DELETE_FAILED")
+              .put("error", friendlyAuthError(e))
+      }
+  }
+
+  /** Apaga users/{uid}, suas subcoleções conhecidas e o avatar. */
+  private suspend fun deleteUserData(uid: String) {
+      val firestore = FirebaseFirestore.getInstance()
+      val userRef = firestore.collection("users").document(uid)
+      val batch = firestore.batch()
+      // O Firestore não apaga subcoleções junto com o documento pai.
+      listOf("plans" to "state", "history" to "state",
+          "health" to "state", "aiQuota" to "daily").forEach { (col, doc) ->
+          batch.delete(userRef.collection(col).document(doc))
+      }
+      batch.delete(userRef)
+      batch.commit().await()
+      try {
+          FirebaseStorage.getInstance().reference
+              .child("users/$uid/avatar.jpg").delete().await()
+      } catch (e: Exception) {
+          // Sem avatar não deve impedir a exclusão da conta.
+          val msg = e.message.orEmpty()
+          if (!msg.contains("object-not-found") &&
+              !msg.contains("does not exist")) throw e
+      }
+  }
+
+  fun signOut(): JSONObject {
         if (ensureReady()) {
             runCatching { FirebaseAuth.getInstance().signOut() }
         }

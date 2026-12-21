@@ -353,6 +353,76 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun deleteAccount(cbId: String, payloadJson: String) {
+          lifecycleScope.launch {
+            val req = runCatching { JSONObject(payloadJson) }.getOrDefault(JSONObject())
+            val password = req.optString("password", "").ifEmpty { null }
+            var res = withContext(Dispatchers.IO) {
+              firebaseService.deleteAccount(password, null)
+            }
+            val needsGoogle = res.optString("code") == "REQUIRES_REAUTH" &&
+                res.optString("provider") == "google"
+            if (needsGoogle && req.optBoolean("reauthGoogle", false)) {
+              val idToken = requestGoogleIdToken()
+              res = if (idToken.isNullOrEmpty()) {
+                JSONObject().put("ok", false).put("code", "REAUTH_CANCELLED")
+                    .put("error", "Confirmação cancelada. A conta não foi excluída.")
+              } else {
+                withContext(Dispatchers.IO) {
+                  firebaseService.deleteAccount(null, idToken)
+                }
+              }
+            }
+            if (res.optBoolean("ok")) clearLocalAccountData()
+            resolveJs(cbId, res)
+          }
+        }
+
+        /** Apaga dados locais: planos exportados, cache, cookies e storage. */
+        private fun clearLocalAccountData() {
+          runCatching { java.io.File(cacheDir, "plans").deleteRecursively() }
+          runCatching {
+            getSharedPreferences("virtius_webview_meta", MODE_PRIVATE)
+                .edit().clear().apply()
+          }
+          runCatching { webView.clearCache(true) }
+          runCatching { webView.clearHistory() }
+          runCatching { webView.clearFormData() }
+          runCatching {
+            android.webkit.CookieManager.getInstance().removeAllCookies(null)
+          }
+          runCatching { android.webkit.WebStorage.getInstance().deleteAllData() }
+        }
+
+        /** Pede a confirmação da conta Google para reautenticar a exclusão. */
+        private suspend fun requestGoogleIdToken(): String? {
+          val webClientId = resolveWebClientId() ?: return null
+          // Só contas já autorizadas; se nenhuma, tenta o seletor completo.
+          for (filterAuthorized in listOf(true, false)) {
+            try {
+              val googleIdOption = GetGoogleIdOption.Builder()
+                  .setFilterByAuthorizedAccounts(filterAuthorized)
+                  .setServerClientId(webClientId)
+                  .setAutoSelectEnabled(false)
+                  .build()
+              val request = GetCredentialRequest.Builder()
+                  .addCredentialOption(googleIdOption).build()
+              val result = CredentialManager.create(this@MainActivity)
+                  .getCredential(this@MainActivity, request)
+              val credential = result.credential
+              if (credential is CustomCredential &&
+                  credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                return GoogleIdTokenCredential.createFrom(credential.data).idToken
+              }
+              return null
+            } catch (e: Exception) {
+              if (!filterAuthorized) return null
+            }
+          }
+          return null
+        }
+
+        @JavascriptInterface
         fun signOut(cbId: String, payloadJson: String) {
             lifecycleScope.launch {
                 val res = withContext(Dispatchers.IO) { firebaseService.signOut() }
