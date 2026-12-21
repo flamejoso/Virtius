@@ -15,9 +15,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify web and Android assets are synchronized
+      - name: Sync exercise media (exgif/exthumb) and verify assets
         run: |
-          diff -qr web android/app/src/main/assets/www
+          node scripts/sync_exercise_media.mjs && diff -qr web android/app/src/main/assets/www
           echo "Assets web/ e android/app/src/main/assets/www/ idênticos."
 
       - name: Set up JDK 21
@@ -68,7 +68,7 @@ jobs:
           APK_HTML_SHA=$(unzip -p android/app/build/outputs/apk/debug/app-debug.apk assets/www/index.html | sha256sum | awk '{print $1}')
           echo "web/index.html SHA-256: $WEB_SHA"
           echo "APK index.html SHA-256: $APK_HTML_SHA"
-          test "$WEB_SHA" = "$APK_HTML_SHA"
+          test "$WEB_SHA" = "$APK_HTML_SHA"; echo "exgif no APK: $(unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -c 'assets/www/assets/exgif/.*webp' || true) (esperado $EXGIF_COUNT)"; echo "exthumb no APK: $(unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -c 'assets/www/assets/exthumb/.*webp' || true) (esperado $EXTHUMB_COUNT)"; test "$(unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -c 'assets/www/assets/exgif/.*webp' || true)" = "$EXGIF_COUNT"; test "$(unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -c 'assets/www/assets/exthumb/.*webp' || true)" = "$EXTHUMB_COUNT"; for s in $ANDROID_HOME/build-tools/*/apksigner; do "$s" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | grep -E 'SHA-1|SHA-256'; break; done || true
 
       - name: Build Release APK (production — hides "Pular login e testar")
         if: env.HAS_KEYSTORE == 'true'
@@ -82,13 +82,13 @@ jobs:
           VIRTIUS_KEYSTORE_PASSWORD: ${{ secrets.VIRTIUS_KEYSTORE_PASSWORD }}
           VIRTIUS_KEY_ALIAS: ${{ secrets.VIRTIUS_KEY_ALIAS }}
           VIRTIUS_KEY_PASSWORD: ${{ secrets.VIRTIUS_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease --no-daemon
+        run: ./gradlew assembleRelease --no-daemon && for s in $ANDROID_HOME/build-tools/*/apksigner; do "$s" verify --print-certs app/build/outputs/apk/release/app-release.apk | grep -E 'SHA-1|SHA-256'; break; done || true
 
       - name: Prepare V2 APK and SHA-256 checksum
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk virtius-v2-test-debug.apk
           sha256sum virtius-v2-test-debug.apk > virtius-v2-test-debug.apk.sha256
-          cat virtius-v2-test-debug.apk.sha256
+          cat virtius-v2-test-debug.apk.sha256; if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then cp android/app/build/outputs/apk/release/app-release.apk virtius-release.apk; sha256sum virtius-release.apk > virtius-release.apk.sha256; cat virtius-release.apk.sha256; fi
 
       - name: Upload Test APK artifact
         uses: actions/upload-artifact@v4
@@ -97,6 +97,7 @@ jobs:
           path: |
             virtius-v2-test-debug.apk
             virtius-v2-test-debug.apk.sha256
+            virtius-release.apk*
 
       - name: Publish V2.0.1 Test APK on GitHub Releases (v2.0.1-test — preserves previous releases)
         env:
@@ -116,6 +117,7 @@ jobs:
           EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" virtius-v2-test-debug.apk virtius-v2-test-debug.apk.sha256 --clobber
+            if [ -f virtius-release.apk ]; then gh release upload "$TAG" virtius-release.apk virtius-release.apk.sha256 --clobber; fi
           else
             gh release create "$TAG" virtius-v2-test-debug.apk virtius-v2-test-debug.apk.sha256 \
               --prerelease \
