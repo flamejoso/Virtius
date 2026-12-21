@@ -65,9 +65,9 @@ jobs:
         working-directory: android
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
-          NOESIS_MODEL: ${{ vars.NOESIS_MODEL }}
-          NOESIS_BACKEND: ${{ vars.NOESIS_BACKEND }}
-          NOESIS_FUNCTION_REGION: ${{ vars.NOESIS_FUNCTION_REGION }}
+          NOESIS_MODEL: ${{ vars.NOESIS_MODEL || 'gemini-2.5-flash' }}
+          NOESIS_BACKEND: ${{ vars.NOESIS_BACKEND || 'ai_logic' }}
+          NOESIS_FUNCTION_REGION: ${{ vars.NOESIS_FUNCTION_REGION || 'southamerica-east1' }}
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
@@ -85,9 +85,9 @@ jobs:
         working-directory: android
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
-          NOESIS_MODEL: ${{ vars.NOESIS_MODEL }}
-          NOESIS_BACKEND: ${{ vars.NOESIS_BACKEND }}
-          NOESIS_FUNCTION_REGION: ${{ vars.NOESIS_FUNCTION_REGION }}
+          NOESIS_MODEL: ${{ vars.NOESIS_MODEL || 'gemini-2.5-flash' }}
+          NOESIS_BACKEND: ${{ vars.NOESIS_BACKEND || 'ai_logic' }}
+          NOESIS_FUNCTION_REGION: ${{ vars.NOESIS_FUNCTION_REGION || 'southamerica-east1' }}
           VIRTIUS_KEYSTORE_PATH: release.keystore
           VIRTIUS_KEYSTORE_PASSWORD: ${{ secrets.VIRTIUS_KEYSTORE_PASSWORD }}
           VIRTIUS_KEY_ALIAS: ${{ secrets.VIRTIUS_KEY_ALIAS }}
